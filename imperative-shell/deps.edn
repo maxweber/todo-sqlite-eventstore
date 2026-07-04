@@ -1,0 +1,29 @@
+{:paths ["src"]
+ :deps
+ {todo/functional-core {:local/root "../functional-core"}
+  nrepl/nrepl {:mvn/version "1.2.0"}
+  cider/cider-nrepl {:mvn/version "0.50.2"}
+  com.cognitect/transit-clj {:mvn/version "1.0.333"}
+  hiccup/hiccup {:mvn/version "2.0.0"}
+  ring/ring-core {:mvn/version "1.15.3"}
+  co.deps/ring-etag-middleware {:mvn/version "0.2.1"}
+  com.github.seancorfield/next.jdbc {:mvn/version "1.3.955"}
+  com.taoensso/nippy {:mvn/version "3.4.2"}
+  com.github.seancorfield/honeysql {:mvn/version "2.6.1230"}
+  org.xerial/sqlite-jdbc {:mvn/version "3.47.1.0"}
+  simplemono/eventstore-s3-packs {:git/url "https://github.com/simplemono/eventstore.git"
+                                  :sha "4deabc4f3bdbf723d68bd211dd689086675986e4"
+                                  :deps/root "s3-packs"}
+  simplemono/sqlite-event-projection {:git/url "https://github.com/simplemono/sqlite-event-projection.git"
+                                      :sha "4d383352016c45637d8c05ac3695d0cd870ffb0b"
+                                      :exclusions [simplemono/eventstore-protocols]}
+  simplemono.parts/ring {:git/url "https://github.com/simplemono/parts.git"
+                         :sha "ee426fd9d7d7e3e8e738d64bd6e8662468ffc3a5"
+                         :deps/root "ring"}
+  simplemono.parts/httpkit  {:git/url "https://github.com/simplemono/parts.git"
+                             :sha "a9b40860196539a36939eed75c672696faf6d158"
+                             :deps/root "httpkit"
+                             ;; parts.httpkit brings its own parts/ring via
+                             ;; :local/root, which conflicts with the git
+                             ;; coordinate above once both are transitive.
+                             :exclusions [simplemono.parts/ring]}}}

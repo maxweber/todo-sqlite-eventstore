@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Compiles the functional core on its own zero-dependency classpath.
+# Fails when a core namespace requires shell code or any I/O library.
+set -euo pipefail
+
+cd "$(dirname "$0")/../functional-core"
+
+clojure -M -e "(run! require '[core.transcript core.todo])
+               (println \"functional-core compiles standalone\")"

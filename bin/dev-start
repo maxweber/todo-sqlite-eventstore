@@ -4,7 +4,7 @@ if [ -f .env ]; then
   source .env
 fi
 
-clj -A:dev -M -m app.main &
+clj -A:dev -M -m shell.main &
 JVM_PID=$!
 
 trap "kill $JVM_PID 2>/dev/null" EXIT

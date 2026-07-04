@@ -1,12 +1,14 @@
 FROM clojure:temurin-21-tools-deps-bookworm-slim
 
-WORKDIR /app
+COPY functional-core/deps.edn /app/functional-core/deps.edn
+COPY imperative-shell/deps.edn /app/imperative-shell/deps.edn
 
-COPY deps.edn ./
+WORKDIR /app/imperative-shell
 RUN clojure -P
 
-COPY src ./src
+COPY functional-core/src /app/functional-core/src
+COPY imperative-shell/src /app/imperative-shell/src
 
 ENV CORE_SOCKET_PATH=/run/core/core.sock
 
-CMD ["clojure", "-M", "-m", "app.core-service.main"]
+CMD ["clojure", "-M", "-m", "shell.core-service"]

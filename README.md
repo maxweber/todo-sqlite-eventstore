@@ -46,7 +46,7 @@ falling back to commit objects for the unpacked tail. Missing full packs can be
 created from the REPL:
 
 ```clojure
-(app.event-store/pack-completed-ranges!)
+(shell.event-store/pack-completed-ranges!)
 ```
 
 ### SQLite projections
@@ -63,7 +63,7 @@ The SQLite DB file includes the projection version:
 data/db-v1.db
 ```
 
-When projection logic or schema changes, bump `app.db/projection-version` and
+When projection logic or schema changes, bump `shell.db/projection-version` and
 build a new DB file from the event stream instead of mutating the old one.
 
 ### Data-driven registration
@@ -72,7 +72,7 @@ Queries, commands, projection schema, and projection handlers are registered as
 data maps:
 
 ```clojure
-;; in app.todo
+;; in shell.todo
 (def register
   [{:query/kind :query/todos
     :query/fn #'query-todos}
@@ -100,9 +100,9 @@ Build a new SQLite DB file from the event stream at the REPL:
 
 ```clojure
 (require '[simplemono.sqlite-event-projection :as projection]
-         '[app.db :as db]
-         '[app.event-store :as event-store]
-         '[app.system.register :as register])
+         '[shell.db :as db]
+         '[shell.event-store :as event-store]
+         '[shell.system.register :as register])
 
 (projection/build-db-file! {:event-store @event-store/store
                             :db/path "data/db-v2.db"
@@ -110,7 +110,7 @@ Build a new SQLite DB file from the event stream at the REPL:
                             :projection/register (register/get-register)})
 ```
 
-Switch the app to the new file by bumping `app.db/projection-version` and
+Switch the app to the new file by bumping `shell.db/projection-version` and
 restarting. Rollback means switching back to the old versioned DB file and
 catching it up from the EventStore.
 
@@ -139,23 +139,33 @@ Starts the JVM backend (nREPL on port 4000) and shadow-cljs (browser on port
 
 ## Isolated functional core
 
-All todo commands are implemented as pure decision cores in `app.core.*`
-(see `app.core.todo`). A core consumes an append-only transcript and
-returns only the next entries to append. Side effects are requested as
-`:tool/call` entries (e.g. `:sql/query`); the imperative shell
-(`app.core-shell.*`) executes them and appends `:tool/result` entries.
-Tool failures come back as anomaly values, never exceptions, so the core
-decides how a command fails. All non-determinism (time, UUIDs) enters
-through the initial transcript.
+The backend is split into two tools.deps projects:
+
+- `functional-core/` holds the pure decision cores (`core.*`). Its
+  `deps.edn` depends on nothing but Clojure itself.
+- `imperative-shell/` holds everything that performs side effects
+  (`shell.*`): the transcript runner, tool implementations, HTTP
+  endpoints, EventStore and SQLite access. It depends on
+  `functional-core` via `:local/root`.
+
+A core consumes an append-only transcript and returns only the next
+entries to append. Side effects are requested as `:tool/call` entries
+(e.g. `:sql/query`); the shell executes them and appends `:tool/result`
+entries. Tool failures come back as anomaly values, never exceptions, so
+the core decides how a command fails. All non-determinism (time, UUIDs)
+enters through the initial transcript.
 
 The transcript is analogous to an LLM conversation: the core is the
 stateless model that reads the transcript and emits tool calls, the shell
 is the harness that executes them.
 
-Two enforcement layers keep the cores pure:
+Three enforcement layers keep the cores pure:
 
-- `test/app/core/purity_test.clj` fails CI when an `app.core.*` namespace
-  requires anything outside `clojure.*` and `app.core.*`.
+- `bin/check-core` compiles `functional-core` on its own zero-dependency
+  classpath, so a core namespace that requires shell code or an I/O
+  library fails to compile at all.
+- `test/core/purity_test.clj` fails CI when a `core.*` namespace
+  requires anything outside `clojure.*` and `core.*`.
 - The core-service container runs with `--network=none`, so the cores
   physically cannot perform network side effects. The shell reaches it
   with nippy frames over a unix domain socket.
@@ -173,7 +183,7 @@ CORE_SOCKET_PATH=run/core.sock bin/dev-start
 
 Without `CORE_SOCKET_PATH` the same cores run in-process.
 
-Simulation tests in `test/app/core_shell/sim_test.clj` run the real shell
+Simulation tests in `test/shell/sim_test.clj` run the real shell
 loop against an in-memory SQLite world built from the production
 projections, including injected tool faults. Run all tests with:
 
