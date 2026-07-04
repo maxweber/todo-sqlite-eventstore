@@ -68,17 +68,22 @@ build a new DB file from the event stream instead of mutating the old one.
 
 ### Data-driven registration
 
-Queries, commands, projection schema, and projection handlers are registered as
-data maps:
+Queries, commands, and routes are registered as data maps in the
+functional core (`core.todo/register`, `core.system/register`);
+projection schema and handlers in the shell (`shell.todo/register`):
 
 ```clojure
-;; in shell.todo
+;; in core.todo
 (def register
   [{:query/kind :query/todos
-    :query/fn #'query-todos}
+    :query/next-entries #'query-todos-next-entries}
    {:command/kind :command/add-todo
-    :command/fn ...}
-   {:projection/create #'proj/create-todos}
+    :command/next-entries #'add-todo-next-entries}
+   ...])
+
+;; in shell.todo
+(def register
+  [{:projection/create #'proj/create-todos}
    {:projection/event-kind :todo/created
     :projection/fn #'proj/todo-created}
    ...])
@@ -87,12 +92,16 @@ data maps:
 ### Processing flow
 
 1. Browser sends a command via `/command`
-2. The app catches SQLite up from the EventStore
-3. Command handler reads the SQLite read model and returns `{:ok [events]}` or
-   `{:error msg}`
-4. Events are appended to the S3 event store
-5. The app catches SQLite up again so this process observes its own write
-6. Queries catch SQLite up before reading from the projected todos table
+2. `shell.core-router` builds a transcript (request data, slurped body,
+   time, UUIDs) and runs it against the functional core
+3. The core parses the transit body (`parts2.ring.command-endpoint`),
+   dispatches to the command state machine, which reads the SQLite read
+   model through `:sql/query` tool calls (the tool catches SQLite up
+   from the EventStore before every read)
+4. On success the core emits an `:event-store/append` tool call; the
+   shell enriches the events, appends them to the S3 event store, and
+   catches SQLite up again so this process observes its own write
+5. The core wraps the outcome into a transit `:ring/response`
 
 ### Rebuild
 
@@ -158,6 +167,15 @@ returns entries such as `[:ring/response ...]`. `shell.core-router` is a
 through to the shell's own dispatchers when the core returns no
 response. Handler vars never cross the shell/core boundary because the
 register lives inside the core.
+
+The `/query` and `/command` endpoints are transcript-based ports of the
+parts library (`parts2.ring.query-endpoint`,
+`parts2.ring.command-endpoint`, `parts2.ring.transit`): the shell slurps
+the request body into a `[:ring/body ...]` entry, the core decodes the
+transit payload, dispatches to the registered query/command state
+machine, emits an `:event-store/append` tool call for decided events,
+and encodes the transit response - one transcript records the whole
+request from parse to response.
 
 A core consumes an append-only transcript and returns only the next
 entries to append. Side effects are requested as `:tool/call` entries

@@ -12,7 +12,7 @@
 
 (def pure-library-prefixes
   "Libraries whose functions are side-effect free."
-  ["clout."])
+  ["clout." "cognitect.transit"])
 
 (defn allowed-require?
   [ns-symbol]

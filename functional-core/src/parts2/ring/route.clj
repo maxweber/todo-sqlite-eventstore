@@ -36,7 +36,14 @@
           (when (= (:request-method request)
                    request-method)
             (when-let [route-params (clout/route-matches clout-route request)]
-              (into [[:ring/route-params route-params]]
-                    (handler (conj transcript
-                                   [:ring/route-params route-params])))))))
+              (let [transcript* (conj transcript
+                                      [:ring/route-params route-params])]
+                ;; Multi-step handlers re-enter through the router on
+                ;; every iteration; only record the route params once.
+                (into (if (= route-params
+                             (transcript/latest-value transcript
+                                                      :ring/route-params))
+                        []
+                        [[:ring/route-params route-params]])
+                      (handler transcript*)))))))
       (routes transcript))))

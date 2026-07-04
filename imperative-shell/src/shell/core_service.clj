@@ -6,16 +6,21 @@
    a container with no network access (`--network=none`), which turns the
    purity of the cores from a convention into a guarantee."
   (:require [core.system :as core-system]
+            [core.transcript :as transcript]
             [shell.transcript-wire :as wire])
   (:gen-class))
 
 (defn entries
-  [transcript]
+  [transcript*]
   (try
-    (core-system/next-entries transcript)
+    (core-system/next-entries transcript*)
     (catch Exception e
-      [[:command/result {:success? false
-                         :error (str "Core failed: " (ex-message e))}]])))
+      (if (transcript/latest-value transcript* :ring/request)
+        [[:ring/response {:status 500
+                          :headers {"Content-Type" "text/plain"}
+                          :body "core failed"}]]
+        [[:command/result {:success? false
+                           :error (str "Core failed: " (ex-message e))}]]))))
 
 (defn handle-connection!
   [channel]

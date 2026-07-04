@@ -9,13 +9,20 @@
   (:require [core.pages :as pages]
             [core.todo :as todo]
             [core.transcript :as transcript]
+            [parts2.ring.command-endpoint :as command-endpoint]
+            [parts2.ring.query-endpoint :as query-endpoint]
             [parts2.ring.route :as route]))
 
 (def register
-  [{:ring/route [:get "/"]
-    :ring/handler #'pages/redirect-to-todos}
-   {:ring/route [:get "/health"]
-    :ring/handler #'pages/health}])
+  (into [{:ring/route [:get "/"]
+          :ring/handler #'pages/redirect-to-todos}
+         {:ring/route [:get "/health"]
+          :ring/handler #'pages/health}
+         {:ring/route [:post "/query"]
+          :ring/handler #'query-endpoint/handler}
+         {:ring/route [:post "/command"]
+          :ring/handler #'command-endpoint/handler}]
+        todo/register))
 
 (defn base-transcript
   []

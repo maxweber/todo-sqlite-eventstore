@@ -165,3 +165,31 @@
         :command/delete-todo (delete-todo-next-entries transcript)
         (throw (ex-info "Unknown command kind"
                         {:command/kind kind}))))))
+
+(defn todo-row-data
+  [row]
+  {:id (parse-uuid (:id row))
+   :text (:text row)
+   :completed (= 1 (:completed row))})
+
+(defn query-todos-next-entries
+  [transcript]
+  (if-let [result (transcript/tool-result transcript :todos/all)]
+    (let [value (:value result)]
+      (if (anomaly? value)
+        (throw (ex-info "Could not read todos"
+                        {:tool/result result}))
+        [[:query/result {:todos (mapv todo-row-data value)}]]))
+    [[:tool/call {:tool/id :todos/all
+                  :tool/name :sql/query
+                  :sql ["SELECT id, text, completed FROM todos"]}]]))
+
+(def register
+  [{:query/kind :query/todos
+    :query/next-entries #'query-todos-next-entries}
+   {:command/kind :command/add-todo
+    :command/next-entries #'add-todo-next-entries}
+   {:command/kind :command/toggle-todo
+    :command/next-entries #'toggle-todo-next-entries}
+   {:command/kind :command/delete-todo
+    :command/next-entries #'delete-todo-next-entries}])

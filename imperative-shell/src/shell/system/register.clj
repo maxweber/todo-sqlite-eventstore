@@ -3,9 +3,7 @@
             [shell.resource]
             [shell.core-router]
             [shell.todo]
-            [parts.ring.route]
-            [parts.ring.query-endpoint]
-            [parts.ring.command-endpoint]))
+            [parts.ring.route]))
 
 (defn get-register
   []
@@ -14,8 +12,4 @@
    shell.core-router/register
    shell.ui-page/register
    shell.todo/register
-   parts.ring.route/register
-   [{:ring/route [:post "/query"]
-     :ring/handler #'parts.ring.query-endpoint/prepare}
-    {:ring/route [:post "/command"]
-     :ring/handler #'parts.ring.command-endpoint/prepare}]))
+   parts.ring.route/register))
