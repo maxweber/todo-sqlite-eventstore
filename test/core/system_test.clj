@@ -43,11 +43,10 @@
                                :uri "/health"}]
                [:ring/response {:status 200 :body "ok"}]]))))
 
-(deftest dispatches-command-transcripts
-  (let [entries (system/next-entries
-                  [[:command/request {:command/kind :command/add-todo
-                                      :command/data {:text "   "}}]])]
-    (is (= {:success? false
-            :error "Text cannot be empty"}
-           (transcript/latest-value entries :command/result))
-        "command transcripts still reach the todo cores")))
+(deftest rejects-transcripts-without-a-ring-request
+  (is (thrown? clojure.lang.ExceptionInfo
+               (system/next-entries
+                 [[:command/request {:command/kind :command/add-todo
+                                     :command/data {:text "   "}}]]))
+      "every transcript enters through a Ring request; commands are
+       appended by the command endpoint within the same transcript"))

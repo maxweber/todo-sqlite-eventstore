@@ -1,11 +1,13 @@
 (ns core.system
-  "Unified entry point for the functional core.
+  "Entry point for the functional core.
 
    Prepends the core's base transcript (the route register) to every
-   incoming transcript. Handler vars never cross the shell/core
-   boundary; the shell only sends the request entries. Transcripts with
-   a `:ring/request` are routed via parts2.ring.route; transcripts with
-   a `:command/request` continue the todo command state machines."
+   incoming transcript and routes the `:ring/request` via
+   parts2.ring.route. Every transcript enters through a Ring request;
+   commands are appended as `:command/request` entries by
+   parts2.ring.command-endpoint within the same transcript. A future
+   non-HTTP entry (e.g. scheduled commands) needs the append
+   orchestration extracted from the command endpoint first."
   (:require [core.pages :as pages]
             [core.todo :as todo]
             [core.transcript :as transcript]
@@ -34,16 +36,10 @@
 
 (defn next-entries
   [transcript]
-  (cond
-    (transcript/latest-value transcript :ring/request)
+  (if (transcript/latest-value transcript :ring/request)
     (if (transcript/latest-value transcript :ring/response)
       []
       (or (route/router (into (base-transcript) transcript))
           []))
-
-    (transcript/latest-value transcript :command/request)
-    (todo/next-entries transcript)
-
-    :else
-    (throw (ex-info "Transcript has neither :ring/request nor :command/request"
+    (throw (ex-info "Transcript has no :ring/request"
                     {:transcript/entry-types (mapv first transcript)}))))
