@@ -5,14 +5,14 @@
    frame, and answers with the next entries to append. Intended to run in
    a container with no network access (`--network=none`), which turns the
    purity of the cores from a convention into a guarantee."
-  (:require [core.todo :as todo-core]
+  (:require [core.system :as core-system]
             [shell.transcript-wire :as wire])
   (:gen-class))
 
 (defn entries
   [transcript]
   (try
-    (todo-core/next-entries transcript)
+    (core-system/next-entries transcript)
     (catch Exception e
       [[:command/result {:success? false
                          :error (str "Core failed: " (ex-message e))}]])))

@@ -1,3 +1,6 @@
 {:paths ["src"]
  :deps
- {org.clojure/clojure {:mvn/version "1.12.0"}}}
+ {org.clojure/clojure {:mvn/version "1.12.0"}
+  ;; Only side-effect-free libraries are allowed here. clout is pure
+  ;; route matching (it pulls only instaparse).
+  clout/clout {:mvn/version "2.2.1"}}}

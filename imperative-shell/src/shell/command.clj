@@ -8,7 +8,7 @@
   (:require [shell.client :as client]
             [shell.runner :as runner]
             [shell.tools :as tools]
-            [core.todo :as todo-core]
+            [core.system :as core-system]
             [core.transcript :as transcript]
             [shell.event-processor :as event-processor]
             [shell.events.core :as events]))
@@ -24,7 +24,7 @@
   []
   (if-let [socket-path (System/getenv "CORE_SOCKET_PATH")]
     (partial client/remote-next-entries socket-path)
-    todo-core/next-entries))
+    core-system/next-entries))
 
 (defn command-result->events
   "Enrich the pure event specs from the core with event metadata."

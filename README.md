@@ -141,12 +141,23 @@ Starts the JVM backend (nREPL on port 4000) and shadow-cljs (browser on port
 
 The backend is split into two tools.deps projects:
 
-- `functional-core/` holds the pure decision cores (`core.*`). Its
-  `deps.edn` depends on nothing but Clojure itself.
+- `functional-core/` holds the pure decision cores (`core.*`) and the
+  transcript-based parts (`parts2.*`). Its `deps.edn` allows only
+  side-effect-free libraries (currently clout for route matching).
 - `imperative-shell/` holds everything that performs side effects
   (`shell.*`): the transcript runner, tool implementations, HTTP
   endpoints, EventStore and SQLite access. It depends on
   `functional-core` via `:local/root`.
+
+The core also routes Ring requests. `core.system` prepends a base
+transcript with `[:system/register ...]` entries (the route register) to
+every incoming transcript; `parts2.ring.route` matches the
+`[:ring/request ...]` entry against it and calls the pure handler, which
+returns entries such as `[:ring/response ...]`. `shell.core-router` is a
+`:ring/dispatcher` that offers each request to the core first and falls
+through to the shell's own dispatchers when the core returns no
+response. Handler vars never cross the shell/core boundary because the
+register lives inside the core.
 
 A core consumes an append-only transcript and returns only the next
 entries to append. Side effects are requested as `:tool/call` entries
