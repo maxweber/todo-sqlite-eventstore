@@ -2,16 +2,15 @@
   (:require [clojure.test :refer [deftest is]]
             [core.system :as system]
             [core.transcript :as transcript]
-            [core.uuid :as uuid]
             [parts2.ring.transit :as transit]))
 
-(def stream-id #uuid "00000000-0000-0000-0000-000000000000")
 (def fixed-now #inst "2026-07-04T12:00:00.000-00:00")
-(def new-todo-id (uuid/v5 stream-id "todo-id"))
+(def new-todo-id #uuid "11111111-1111-1111-1111-111111111111")
+(def event-id #uuid "33333333-3333-3333-3333-333333333333")
 
 (defn initial-transcript
   [params]
-  [[:stream/id stream-id]
+  [[:stream/id #uuid "00000000-0000-0000-0000-000000000000"]
    [:ring/request {:request-method :post
                    :uri "/command"}]
    [:clock/now fixed-now]
@@ -50,20 +49,22 @@
         (run-with-tools {:command/kind :command/add-todo
                          :command/data {:text "  Buy milk  "}}
                         {:todo/count [{:n 5}]
+                         :todo/new-id [new-todo-id]
+                         :command/event-ids [event-id]
                          :command/append {:events/appended 1}})
         append-call (some #(when (= :event-store/append (:tool/name %)) %)
                           tool-calls)]
     (is (= {:success? true
             :aggregate-id new-todo-id}
            (response-params transcript)))
-    (is (= [{:event/id (uuid/v5 stream-id "event-0")
+    (is (= [{:event/id event-id
              :event/kind :todo/created
              :event/data {:id new-todo-id
                           :text "Buy milk"}
              :event/timestamp fixed-now
              :event/version 1}]
            (:events append-call))
-        "the append tool call carries complete deterministic events")))
+        "the append call carries events stamped with recorded ids and time")))
 
 (deftest command-error-skips-the-append
   (let [{:keys [transcript tool-calls]}
@@ -88,6 +89,8 @@
         (run-with-tools {:command/kind :command/add-todo
                          :command/data {:text "Buy milk"}}
                         {:todo/count [{:n 0}]
+                         :todo/new-id [new-todo-id]
+                         :command/event-ids [event-id]
                          :command/append {:cognitect.anomalies/category
                                           :cognitect.anomalies/fault}})]
     (is (= {:success? false

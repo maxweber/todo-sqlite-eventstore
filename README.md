@@ -184,14 +184,14 @@ A core consumes an append-only transcript and returns only the next
 entries to append. Side effects are requested as `:tool/call` entries
 (e.g. `:sql/query`); the shell executes them and appends `:tool/result`
 entries. Tool failures come back as anomaly values, never exceptions, so
-the core decides how a command fails. All non-determinism enters through
-the initial transcript: the `:stream/id` is the single random seed and
-`:clock/now` the single time source. Every identity the core mints -
-todo ids, event ids - is a deterministic UUIDv5 of the stream id
-(`core.uuid`, `core.events`), and event timestamps come from
-`:clock/now`. Replaying a transcript therefore produces byte-identical
-events, which makes re-executed appends detectable by `:event/id` - the
-foundation for durable, resumable transcripts.
+the core decides how a command fails. All non-determinism is a recorded
+effect: time enters as `:clock/now`, and fresh identities - todo ids,
+event ids - are requested through `:random/uuids` tool calls whose
+results are recorded in the transcript before use (`core.events` stamps
+them onto the decided event specs). Replaying a transcript reuses the
+recorded values, so the stored events are identical on every replay and
+a re-executed append stays detectable by `:event/id` - the foundation
+for durable, resumable transcripts.
 
 The transcript is analogous to an LLM conversation: the core is the
 stateless model that reads the transcript and emits tool calls, the shell

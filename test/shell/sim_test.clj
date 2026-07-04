@@ -10,7 +10,6 @@
             [core.todo :as todo-core]
             [core.transcript :as transcript]
             [core.projections.todo :as proj]
-            [core.uuid :as uuid]
             [clojure.test :refer [deftest is testing]]
             [honey.sql :as sql]
             [next.jdbc :as jdbc]))
@@ -57,8 +56,8 @@
                            :command/data {:text "Buy milk"}})
                  :command/result)]
     (is (true? (:success? result)))
-    (is (= (uuid/v5 stream-id "todo-id")
-           (:aggregate-id result)))))
+    (is (uuid? (:aggregate-id result))
+        "the id comes from the :random/uuids tool, recorded in the transcript")))
 
 (deftest add-todo-hits-max-todos-in-simulated-world
   (let [w (in-memory-world
@@ -107,5 +106,7 @@
         transcript (run!! w {:command/kind :command/add-todo
                              :command/data {:text "Buy milk"}})]
     (is (= [:stream/id :command/request :clock/now
+            :core/state :tool/call :tool/result
             :core/state :tool/call :tool/result :command/result]
-           (mapv first transcript)))))
+           (mapv first transcript))
+        "count guard, then the recorded id request, then the decision")))

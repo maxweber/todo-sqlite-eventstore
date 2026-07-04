@@ -11,9 +11,7 @@
    `:tool/result` entries. Tool failures arrive as anomaly values inside
    the `:tool/result`, never as exceptions, so the core decides how a
    command fails."
-  (:require [core.events :as events]
-            [core.transcript :as transcript]
-            [core.uuid :as uuid]
+  (:require [core.transcript :as transcript]
             [clojure.string :as str]))
 
 (def max-todos 100)
@@ -28,9 +26,9 @@
                      :error error}]])
 
 (defn succeed
-  [transcript event-specs aggregate-id]
+  [event-specs aggregate-id]
   [[:command/result {:success? true
-                     :events (events/decided-events transcript event-specs)
+                     :events event-specs
                      :aggregate-id aggregate-id}]])
 
 (defn command-data
@@ -78,11 +76,19 @@
       (fail (str "Maximum of " max-todos " todos reached"))
 
       :else
-      (let [id (uuid/v5 (transcript/latest-value transcript :stream/id)
-                        "todo-id")
+      [[:core/state :todo-add/id-requested]
+       [:tool/call {:tool/id :todo/new-id
+                    :tool/name :random/uuids
+                    :count 1}]])))
+
+(defn add-todo-after-id
+  [transcript]
+  (let [value (:value (transcript/tool-result transcript :todo/new-id))]
+    (if (anomaly? value)
+      (fail "Could not generate the todo id")
+      (let [id (first value)
             text (str/trim (:text (command-data transcript)))]
-        (succeed transcript
-                 [{:event/kind :todo/created
+        (succeed [{:event/kind :todo/created
                    :event/data {:id id
                                 :text text}}]
                  id)))))
@@ -94,7 +100,10 @@
     (add-todo-start transcript)
 
     :todo-add/count-requested
-    (add-todo-after-count transcript)))
+    (add-todo-after-count transcript)
+
+    :todo-add/id-requested
+    (add-todo-after-id transcript)))
 
 (defn toggle-todo-after-find
   [transcript]
@@ -108,14 +117,12 @@
       (fail "Todo not found")
 
       (= 1 (:completed todo))
-      (succeed transcript
-               [{:event/kind :todo/uncompleted
+      (succeed [{:event/kind :todo/uncompleted
                  :event/data {:id id}}]
                id)
 
       :else
-      (succeed transcript
-               [{:event/kind :todo/completed
+      (succeed [{:event/kind :todo/completed
                  :event/data {:id id}}]
                id))))
 
@@ -141,8 +148,7 @@
       (fail "Todo not found")
 
       :else
-      (succeed transcript
-               [{:event/kind :todo/deleted
+      (succeed [{:event/kind :todo/deleted
                  :event/data {:id id}}]
                id))))
 
