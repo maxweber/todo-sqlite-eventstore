@@ -11,7 +11,9 @@
    `:tool/result` entries. Tool failures arrive as anomaly values inside
    the `:tool/result`, never as exceptions, so the core decides how a
    command fails."
-  (:require [core.transcript :as transcript]
+  (:require [core.events :as events]
+            [core.transcript :as transcript]
+            [core.uuid :as uuid]
             [clojure.string :as str]))
 
 (def max-todos 100)
@@ -26,9 +28,9 @@
                      :error error}]])
 
 (defn succeed
-  [events aggregate-id]
+  [transcript event-specs aggregate-id]
   [[:command/result {:success? true
-                     :events events
+                     :events (events/decided-events transcript event-specs)
                      :aggregate-id aggregate-id}]])
 
 (defn command-data
@@ -76,9 +78,11 @@
       (fail (str "Maximum of " max-todos " todos reached"))
 
       :else
-      (let [id (transcript/latest-value transcript :random/uuid)
+      (let [id (uuid/v5 (transcript/latest-value transcript :stream/id)
+                        "todo-id")
             text (str/trim (:text (command-data transcript)))]
-        (succeed [{:event/kind :todo/created
+        (succeed transcript
+                 [{:event/kind :todo/created
                    :event/data {:id id
                                 :text text}}]
                  id)))))
@@ -104,12 +108,14 @@
       (fail "Todo not found")
 
       (= 1 (:completed todo))
-      (succeed [{:event/kind :todo/uncompleted
+      (succeed transcript
+               [{:event/kind :todo/uncompleted
                  :event/data {:id id}}]
                id)
 
       :else
-      (succeed [{:event/kind :todo/completed
+      (succeed transcript
+               [{:event/kind :todo/completed
                  :event/data {:id id}}]
                id))))
 
@@ -135,7 +141,8 @@
       (fail "Todo not found")
 
       :else
-      (succeed [{:event/kind :todo/deleted
+      (succeed transcript
+               [{:event/kind :todo/deleted
                  :event/data {:id id}}]
                id))))
 

@@ -1,18 +1,22 @@
 (ns core.todo-test
   (:require [core.todo :as todo-core]
             [core.transcript :as transcript]
+            [core.uuid :as uuid]
             [clojure.test :refer [deftest is testing]]))
 
-(def fixed-uuid #uuid "11111111-1111-1111-1111-111111111111")
+(def stream-id #uuid "00000000-0000-0000-0000-000000000000")
 (def fixed-todo-id #uuid "22222222-2222-2222-2222-222222222222")
 (def fixed-now #inst "2026-07-04T12:00:00.000-00:00")
 
+(def new-todo-id
+  "The id add-todo derives deterministically from the stream id."
+  (uuid/v5 stream-id "todo-id"))
+
 (defn initial-transcript
   [command]
-  [[:stream/id #uuid "00000000-0000-0000-0000-000000000000"]
+  [[:stream/id stream-id]
    [:command/request command]
-   [:clock/now fixed-now]
-   [:random/uuid fixed-uuid]])
+   [:clock/now fixed-now]])
 
 (defn run-with-tool-results
   "Run next-entries against scripted tool results until the command
@@ -39,12 +43,15 @@
                      {:todo/count [{:n 5}]})
         result (command-result transcript)]
     (is (true? (:success? result)))
-    (is (= [{:event/kind :todo/created
-             :event/data {:id fixed-uuid
-                          :text "Buy milk"}}]
+    (is (= [{:event/id (uuid/v5 stream-id "event-0")
+             :event/kind :todo/created
+             :event/data {:id new-todo-id
+                          :text "Buy milk"}
+             :event/timestamp fixed-now
+             :event/version 1}]
            (:events result))
-        "text is trimmed and the id comes from the transcript")
-    (is (= fixed-uuid (:aggregate-id result)))))
+        "text is trimmed; id, event id, and time derive from the transcript")
+    (is (= new-todo-id (:aggregate-id result)))))
 
 (deftest add-todo-rejects-blank-text
   (let [result (command-result
@@ -116,8 +123,11 @@
                                  :text "Buy milk"
                                  :completed 0}]}))]
     (is (true? (:success? result)))
-    (is (= [{:event/kind :todo/deleted
-             :event/data {:id fixed-todo-id}}]
+    (is (= [{:event/id (uuid/v5 stream-id "event-0")
+             :event/kind :todo/deleted
+             :event/data {:id fixed-todo-id}
+             :event/timestamp fixed-now
+             :event/version 1}]
            (:events result)))))
 
 (deftest next-entries-is-deterministic

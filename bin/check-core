@@ -5,5 +5,5 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../functional-core"
 
-clojure -M -e "(run! require '[core.transcript core.todo core.pages core.projections.todo core.system parts2.ring.route parts2.ring.transit parts2.ring.query-endpoint parts2.ring.command-endpoint])
+clojure -M -e "(run! require '[core.transcript core.todo core.events core.pages core.projections.todo core.system core.uuid parts2.ring.route parts2.ring.transit parts2.ring.query-endpoint parts2.ring.command-endpoint])
                (println \"functional-core compiles standalone\")"

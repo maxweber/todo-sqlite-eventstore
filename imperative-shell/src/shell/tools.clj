@@ -3,8 +3,7 @@
   (:require [next.jdbc :as jdbc]
             [next.jdbc.result-set :as rs]
             [shell.event-processor :as event-processor]
-            [shell.event-store :as event-store]
-            [shell.events.core :as events]))
+            [shell.event-store :as event-store]))
 
 (defn catch-up!
   "Catches the SQLite read model up when the world carries the system
@@ -25,7 +24,7 @@
                      {:builder-fn rs/as-unqualified-maps}))
 
     :event-store/append
-    (let [events* (mapv events/make-event (:events call))]
+    (let [events* (:events call)]
       (when (seq events*)
         (event-store/append-events! events*))
       (catch-up! w)

@@ -45,8 +45,7 @@
   [request]
   (into [[:stream/id (random-uuid)]
          [:ring/request (request-data request)]
-         [:clock/now (java.util.Date.)]
-         [:random/uuid (random-uuid)]]
+         [:clock/now (java.util.Date.)]]
         (body-entries request)))
 
 (defn dispatcher

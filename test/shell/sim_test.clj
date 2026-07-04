@@ -10,11 +10,12 @@
             [core.todo :as todo-core]
             [core.transcript :as transcript]
             [core.projections.todo :as proj]
+            [core.uuid :as uuid]
             [clojure.test :refer [deftest is testing]]
             [honey.sql :as sql]
             [next.jdbc :as jdbc]))
 
-(def fixed-uuid #uuid "11111111-1111-1111-1111-111111111111")
+(def stream-id #uuid "00000000-0000-0000-0000-000000000000")
 
 (defn in-memory-world
   "A world with a real in-memory SQLite todos table, seeded from event
@@ -36,10 +37,9 @@
 
 (defn initial-transcript
   [command]
-  [[:stream/id #uuid "00000000-0000-0000-0000-000000000000"]
+  [[:stream/id stream-id]
    [:command/request command]
-   [:clock/now #inst "2026-07-04T12:00:00.000-00:00"]
-   [:random/uuid fixed-uuid]])
+   [:clock/now #inst "2026-07-04T12:00:00.000-00:00"]])
 
 (defn run!!
   [w command]
@@ -57,7 +57,8 @@
                            :command/data {:text "Buy milk"}})
                  :command/result)]
     (is (true? (:success? result)))
-    (is (= fixed-uuid (:aggregate-id result)))))
+    (is (= (uuid/v5 stream-id "todo-id")
+           (:aggregate-id result)))))
 
 (deftest add-todo-hits-max-todos-in-simulated-world
   (let [w (in-memory-world
@@ -105,6 +106,6 @@
   (let [w (in-memory-world [])
         transcript (run!! w {:command/kind :command/add-todo
                              :command/data {:text "Buy milk"}})]
-    (is (= [:stream/id :command/request :clock/now :random/uuid
+    (is (= [:stream/id :command/request :clock/now
             :core/state :tool/call :tool/result :command/result]
            (mapv first transcript)))))

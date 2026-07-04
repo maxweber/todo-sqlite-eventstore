@@ -2,17 +2,19 @@
   (:require [clojure.test :refer [deftest is]]
             [core.system :as system]
             [core.transcript :as transcript]
+            [core.uuid :as uuid]
             [parts2.ring.transit :as transit]))
 
-(def fixed-uuid #uuid "11111111-1111-1111-1111-111111111111")
+(def stream-id #uuid "00000000-0000-0000-0000-000000000000")
+(def fixed-now #inst "2026-07-04T12:00:00.000-00:00")
+(def new-todo-id (uuid/v5 stream-id "todo-id"))
 
 (defn initial-transcript
   [params]
-  [[:stream/id #uuid "00000000-0000-0000-0000-000000000000"]
+  [[:stream/id stream-id]
    [:ring/request {:request-method :post
                    :uri "/command"}]
-   [:clock/now #inst "2026-07-04T12:00:00.000-00:00"]
-   [:random/uuid fixed-uuid]
+   [:clock/now fixed-now]
    [:ring/body (transit/transit-generate-string params)]])
 
 (defn run-with-tools
@@ -52,13 +54,16 @@
         append-call (some #(when (= :event-store/append (:tool/name %)) %)
                           tool-calls)]
     (is (= {:success? true
-            :aggregate-id fixed-uuid}
+            :aggregate-id new-todo-id}
            (response-params transcript)))
-    (is (= [{:event/kind :todo/created
-             :event/data {:id fixed-uuid
-                          :text "Buy milk"}}]
+    (is (= [{:event/id (uuid/v5 stream-id "event-0")
+             :event/kind :todo/created
+             :event/data {:id new-todo-id
+                          :text "Buy milk"}
+             :event/timestamp fixed-now
+             :event/version 1}]
            (:events append-call))
-        "the append tool call carries the decided event specs")))
+        "the append tool call carries complete deterministic events")))
 
 (deftest command-error-skips-the-append
   (let [{:keys [transcript tool-calls]}

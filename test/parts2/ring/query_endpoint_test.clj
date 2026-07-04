@@ -12,7 +12,6 @@
    [:ring/request {:request-method :post
                    :uri "/query"}]
    [:clock/now #inst "2026-07-04T12:00:00.000-00:00"]
-   [:random/uuid #uuid "11111111-1111-1111-1111-111111111111"]
    [:ring/body (transit/transit-generate-string params)]])
 
 (defn run-with-tool-results
