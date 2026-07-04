@@ -9,7 +9,7 @@
             [shell.tools :as tools]
             [core.todo :as todo-core]
             [core.transcript :as transcript]
-            [shell.projections.todo :as proj]
+            [core.projections.todo :as proj]
             [clojure.test :refer [deftest is testing]]
             [honey.sql :as sql]
             [next.jdbc :as jdbc]))

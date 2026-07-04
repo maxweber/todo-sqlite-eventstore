@@ -2,7 +2,7 @@
   (:require [shell.ui-page]
             [shell.resource]
             [shell.core-router]
-            [shell.todo]
+            [core.projections.todo]
             [parts.ring.route]))
 
 (defn get-register
@@ -11,5 +11,5 @@
    shell.resource/register
    shell.core-router/register
    shell.ui-page/register
-   shell.todo/register
+   core.projections.todo/register
    parts.ring.route/register))

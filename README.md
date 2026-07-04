@@ -68,9 +68,11 @@ build a new DB file from the event stream instead of mutating the old one.
 
 ### Data-driven registration
 
-Queries, commands, and routes are registered as data maps in the
-functional core (`core.todo/register`, `core.system/register`);
-projection schema and handlers in the shell (`shell.todo/register`):
+Queries, commands, routes, and projections are registered as data maps
+in the functional core (`core.todo/register`, `core.system/register`,
+`core.projections.todo/register`). The projections are pure event ->
+honeysql-data transforms; the shell's catch-up machinery formats and
+executes them against SQLite:
 
 ```clojure
 ;; in core.todo
@@ -81,11 +83,11 @@ projection schema and handlers in the shell (`shell.todo/register`):
     :command/next-entries #'add-todo-next-entries}
    ...])
 
-;; in shell.todo
+;; in core.projections.todo
 (def register
-  [{:projection/create #'proj/create-todos}
+  [{:projection/create #'create-todos}
    {:projection/event-kind :todo/created
-    :projection/fn #'proj/todo-created}
+    :projection/fn #'todo-created}
    ...])
 ```
 

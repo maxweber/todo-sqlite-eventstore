@@ -1,5 +1,7 @@
-(ns shell.projections.todo
-  "Projections for todo events - transform events to honeysql statements.")
+(ns core.projections.todo
+  "Projections for todo events - transform events to honeysql statement
+   data. Pure event -> data transforms; the shell's catch-up machinery
+   formats and executes the statements against SQLite.")
 
 (defn create-todos
   []
@@ -33,3 +35,14 @@
   (let [{:keys [id]} (:event/data event)]
     [{:delete-from :todos
       :where [:= :id (str id)]}]))
+
+(def register
+  [{:projection/create #'create-todos}
+   {:projection/event-kind :todo/created
+    :projection/fn #'todo-created}
+   {:projection/event-kind :todo/completed
+    :projection/fn #'todo-completed}
+   {:projection/event-kind :todo/uncompleted
+    :projection/fn #'todo-uncompleted}
+   {:projection/event-kind :todo/deleted
+    :projection/fn #'todo-deleted}])
