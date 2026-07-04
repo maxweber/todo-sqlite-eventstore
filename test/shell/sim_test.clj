@@ -57,7 +57,7 @@
                  :command/result)]
     (is (true? (:success? result)))
     (is (uuid? (:aggregate-id result))
-        "the id comes from the :random/uuids tool, recorded in the transcript")))
+        "the id comes from the :random/uuid tool, recorded in the transcript")))
 
 (deftest add-todo-hits-max-todos-in-simulated-world
   (let [w (in-memory-world

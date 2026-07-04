@@ -186,7 +186,7 @@ entries to append. Side effects are requested as `:tool/call` entries
 entries. Tool failures come back as anomaly values, never exceptions, so
 the core decides how a command fails. All non-determinism is a recorded
 effect: time enters as `:clock/now`, and fresh identities - todo ids,
-event ids - are requested through `:random/uuids` tool calls whose
+event ids - are requested through `:random/uuid` tool calls whose
 results are recorded in the transcript before use (`core.events` stamps
 them onto the decided event specs). Replaying a transcript reuses the
 recorded values, so the stored events are identical on every replay and

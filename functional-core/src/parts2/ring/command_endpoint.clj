@@ -9,9 +9,11 @@
    The endpoint parses the transit body, appends the `:command/request`
    entry, and delegates to the registered command state machine. When the
    command succeeds, the endpoint requests one recorded uuid per decided
-   event via `:random/uuids`, stamps identity and `:clock/now` onto the
-   event specs, and emits an `:event-store/append` tool call; the shell
-   appends the complete events verbatim. The final `[:ring/response ...]`
+   event via `:random/uuid` tool calls - each with its own tool id
+   (`:command/event-0-id`, ...), so every identity has a stable address
+   in the transcript. It stamps identity and `:clock/now` onto the event
+   specs and emits an `:event-store/append` tool call; the shell appends
+   the complete events verbatim. The final `[:ring/response ...]`
    mirrors the response params of the original endpoint."
   (:require [core.events :as events]
             [core.transcript :as transcript]
@@ -30,36 +32,48 @@
   [params]
   [:ring/response (transit/response params)])
 
-(defn append-entries
-  "Request recorded event ids, emit the append tool call for the stamped
-   events, or wrap the append outcome into the response."
-  [transcript result]
-  (let [append (transcript/tool-result transcript :command/append)
-        event-ids (transcript/tool-result transcript :command/event-ids)]
-    (cond
-      append
-      (if (:cognitect.anomalies/category (:value append))
-        [(response-entry {:success? false
-                          :error :append-failed})]
-        [(response-entry {:success? true
-                          :aggregate-id (:aggregate-id result)})])
+(defn event-id-tool-id
+  [index]
+  (keyword "command" (str "event-" index "-id")))
 
-      event-ids
-      (if (:cognitect.anomalies/category (:value event-ids))
+(defn append-entries
+  "Request one recorded uuid per decided event, emit the append tool
+   call for the stamped events, or wrap the append outcome into the
+   response."
+  [transcript result]
+  (if-let [append (transcript/tool-result transcript :command/append)]
+    (if (:cognitect.anomalies/category (:value append))
+      [(response-entry {:success? false
+                        :error :append-failed})]
+      [(response-entry {:success? true
+                        :aggregate-id (:aggregate-id result)})])
+    (let [indexes (range (count (:events result)))
+          event-ids (mapv (fn [index]
+                            (:value (transcript/tool-result
+                                      transcript
+                                      (event-id-tool-id index))))
+                          indexes)]
+      (cond
+        (some :cognitect.anomalies/category event-ids)
         [(response-entry {:success? false
                           :error :append-failed})]
+
+        (some nil? event-ids)
+        (let [missing (some (fn [index]
+                              (when (nil? (get event-ids index))
+                                index))
+                            indexes)]
+          [[:tool/call {:tool/id (event-id-tool-id missing)
+                        :tool/name :random/uuid}]])
+
+        :else
         [[:tool/call {:tool/id :command/append
                       :tool/name :event-store/append
                       :events (events/stamped-events
                                 (:events result)
-                                (:value event-ids)
+                                event-ids
                                 (transcript/latest-value transcript
-                                                         :clock/now))}]])
-
-      :else
-      [[:tool/call {:tool/id :command/event-ids
-                    :tool/name :random/uuids
-                    :count (count (:events result))}]])))
+                                                         :clock/now))}]]))))
 
 (defn run-command
   [transcript command-def]

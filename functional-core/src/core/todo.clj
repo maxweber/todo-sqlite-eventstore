@@ -78,16 +78,14 @@
       :else
       [[:core/state :todo-add/id-requested]
        [:tool/call {:tool/id :todo/new-id
-                    :tool/name :random/uuids
-                    :count 1}]])))
+                    :tool/name :random/uuid}]])))
 
 (defn add-todo-after-id
   [transcript]
-  (let [value (:value (transcript/tool-result transcript :todo/new-id))]
-    (if (anomaly? value)
+  (let [id (:value (transcript/tool-result transcript :todo/new-id))]
+    (if (anomaly? id)
       (fail "Could not generate the todo id")
-      (let [id (first value)
-            text (str/trim (:text (command-data transcript)))]
+      (let [text (str/trim (:text (command-data transcript)))]
         (succeed [{:event/kind :todo/created
                    :event/data {:id id
                                 :text text}}]

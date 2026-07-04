@@ -49,8 +49,8 @@
         (run-with-tools {:command/kind :command/add-todo
                          :command/data {:text "  Buy milk  "}}
                         {:todo/count [{:n 5}]
-                         :todo/new-id [new-todo-id]
-                         :command/event-ids [event-id]
+                         :todo/new-id new-todo-id
+                         :command/event-0-id event-id
                          :command/append {:events/appended 1}})
         append-call (some #(when (= :event-store/append (:tool/name %)) %)
                           tool-calls)]
@@ -89,8 +89,8 @@
         (run-with-tools {:command/kind :command/add-todo
                          :command/data {:text "Buy milk"}}
                         {:todo/count [{:n 0}]
-                         :todo/new-id [new-todo-id]
-                         :command/event-ids [event-id]
+                         :todo/new-id new-todo-id
+                         :command/event-0-id event-id
                          :command/append {:cognitect.anomalies/category
                                           :cognitect.anomalies/fault}})]
     (is (= {:success? false

@@ -36,7 +36,7 @@
                      {:command/kind :command/add-todo
                       :command/data {:text "  Buy milk  "}}
                      {:todo/count [{:n 5}]
-                      :todo/new-id [fixed-uuid]})
+                      :todo/new-id fixed-uuid})
         result (command-result transcript)]
     (is (true? (:success? result)))
     (is (= [{:event/kind :todo/created
@@ -133,5 +133,5 @@
                      {:command/kind :command/add-todo
                       :command/data {:text "Buy milk"}}
                      {:todo/count [{:n 0}]
-                      :todo/new-id [fixed-uuid]})]
+                      :todo/new-id fixed-uuid})]
     (is (= [] (todo-core/next-entries transcript)))))

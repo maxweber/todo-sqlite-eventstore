@@ -16,8 +16,8 @@
 (defn perform-tool-call!
   [w call]
   (case (:tool/name call)
-    :random/uuids
-    (vec (repeatedly (:count call 1) random-uuid))
+    :random/uuid
+    (random-uuid)
 
     :sql/query
     (do
