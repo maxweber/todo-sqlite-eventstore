@@ -3,8 +3,8 @@
             [next.jdbc.result-set :as rs]
             [honey.sql :as sql]
             [app.part :as part]
+            [app.core-shell.command :as command]
             [app.event-processor :as event-processor]
-            [app.commands.todo :as cmd]
             [app.projections.todo :as proj]))
 
 (defn query-todos
@@ -33,13 +33,13 @@
     :query/fn (comp #'query-todos
                     prepare)}
    {:command/kind :command/add-todo
-    :command/fn (comp (part/execute-command! #'cmd/add-todo)
+    :command/fn (comp #'command/run-command!
                       prepare)}
    {:command/kind :command/toggle-todo
-    :command/fn (comp (part/execute-command! #'cmd/toggle-todo)
+    :command/fn (comp #'command/run-command!
                       prepare)}
    {:command/kind :command/delete-todo
-    :command/fn (comp (part/execute-command! #'cmd/delete-todo)
+    :command/fn (comp #'command/run-command!
                       prepare)}
    {:projection/create #'proj/create-todos}
    {:projection/event-kind :todo/created

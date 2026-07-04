@@ -1,0 +1,12 @@
+FROM clojure:temurin-21-tools-deps-bookworm-slim
+
+WORKDIR /app
+
+COPY deps.edn ./
+RUN clojure -P
+
+COPY src ./src
+
+ENV CORE_SOCKET_PATH=/run/core/core.sock
+
+CMD ["clojure", "-M", "-m", "app.core-service.main"]

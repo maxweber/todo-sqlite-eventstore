@@ -1,0 +1,110 @@
+(ns app.core-shell.sim-test
+  "Simulation tests: run the real shell loop against a simulated world.
+
+   The SQLite read model is a real in-memory SQLite database built from
+   the projection register, so the cores are exercised against the same
+   SQL the production shell runs. Faults are injected by wrapping the
+   tool implementation."
+  (:require [app.core-shell.shell :as shell]
+            [app.core-shell.tools :as tools]
+            [app.core.todo :as todo-core]
+            [app.core.transcript :as transcript]
+            [app.projections.todo :as proj]
+            [clojure.test :refer [deftest is testing]]
+            [honey.sql :as sql]
+            [next.jdbc :as jdbc]))
+
+(def fixed-uuid #uuid "11111111-1111-1111-1111-111111111111")
+
+(defn in-memory-world
+  "A world with a real in-memory SQLite todos table, seeded from event
+   data via the production projection functions."
+  [events]
+  (let [connection (jdbc/get-connection
+                     (jdbc/get-datasource "jdbc:sqlite::memory:"))]
+    (doseq [statement (proj/create-todos)]
+      (jdbc/execute! connection (sql/format statement)))
+    (doseq [event events
+            statement ((case (:event/kind event)
+                         :todo/created proj/todo-created
+                         :todo/completed proj/todo-completed
+                         :todo/uncompleted proj/todo-uncompleted
+                         :todo/deleted proj/todo-deleted)
+                       event)]
+      (jdbc/execute! connection (sql/format statement)))
+    {:db/ds connection}))
+
+(defn initial-transcript
+  [command]
+  [[:stream/id #uuid "00000000-0000-0000-0000-000000000000"]
+   [:command/request command]
+   [:clock/now #inst "2026-07-04T12:00:00.000-00:00"]
+   [:random/uuid fixed-uuid]])
+
+(defn run!!
+  [w command]
+  (shell/run-transcript!
+    (initial-transcript command)
+    todo-core/next-entries
+    #(tools/perform-tool-call! w %)))
+
+(deftest add-todo-against-simulated-world
+  (let [w (in-memory-world [{:event/kind :todo/created
+                             :event/data {:id (random-uuid)
+                                          :text "Existing todo"}}])
+        result (transcript/latest-value
+                 (run!! w {:command/kind :command/add-todo
+                           :command/data {:text "Buy milk"}})
+                 :command/result)]
+    (is (true? (:success? result)))
+    (is (= fixed-uuid (:aggregate-id result)))))
+
+(deftest add-todo-hits-max-todos-in-simulated-world
+  (let [w (in-memory-world
+            (for [n (range todo-core/max-todos)]
+              {:event/kind :todo/created
+               :event/data {:id (random-uuid)
+                            :text (str "Todo " n)}}))
+        result (transcript/latest-value
+                 (run!! w {:command/kind :command/add-todo
+                           :command/data {:text "One too many"}})
+                 :command/result)]
+    (is (false? (:success? result)))
+    (is (= "Maximum of 100 todos reached" (:error result)))))
+
+(deftest toggle-todo-round-trip-in-simulated-world
+  (let [id (random-uuid)
+        w (in-memory-world [{:event/kind :todo/created
+                             :event/data {:id id
+                                          :text "Buy milk"}}])
+        result (transcript/latest-value
+                 (run!! w {:command/kind :command/toggle-todo
+                           :command/data {:id id}})
+                 :command/result)]
+    (is (true? (:success? result)))
+    (is (= :todo/completed (:event/kind (first (:events result)))))))
+
+(deftest injected-tool-fault-fails-the-command-gracefully
+  (testing "a crashing tool becomes an anomaly value, not an exception"
+    (let [transcript (shell/run-transcript!
+                       (initial-transcript
+                         {:command/kind :command/add-todo
+                          :command/data {:text "Buy milk"}})
+                       todo-core/next-entries
+                       (fn [_call]
+                         (throw (ex-info "simulated database outage" {}))))
+          result (transcript/latest-value transcript :command/result)]
+      (is (false? (:success? result)))
+      (is (= "Could not read the todo count" (:error result)))
+      (is (= :cognitect.anomalies/fault
+             (get-in (transcript/tool-result transcript :todo/count)
+                     [:value :cognitect.anomalies/category]))
+          "the fault is recorded in the transcript for diagnosis"))))
+
+(deftest transcript-records-the-full-decision-history
+  (let [w (in-memory-world [])
+        transcript (run!! w {:command/kind :command/add-todo
+                             :command/data {:text "Buy milk"}})]
+    (is (= [:stream/id :command/request :clock/now :random/uuid
+            :core/state :tool/call :tool/result :command/result]
+           (mapv first transcript)))))

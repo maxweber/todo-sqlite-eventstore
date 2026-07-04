@@ -137,6 +137,50 @@ Use a different prefix for each environment or tenant.
 Starts the JVM backend (nREPL on port 4000) and shadow-cljs (browser on port
 3001).
 
+## Isolated functional core
+
+All todo commands are implemented as pure decision cores in `app.core.*`
+(see `app.core.todo`). A core consumes an append-only transcript and
+returns only the next entries to append. Side effects are requested as
+`:tool/call` entries (e.g. `:sql/query`); the imperative shell
+(`app.core-shell.*`) executes them and appends `:tool/result` entries.
+Tool failures come back as anomaly values, never exceptions, so the core
+decides how a command fails. All non-determinism (time, UUIDs) enters
+through the initial transcript.
+
+The transcript is analogous to an LLM conversation: the core is the
+stateless model that reads the transcript and emits tool calls, the shell
+is the harness that executes them.
+
+Two enforcement layers keep the cores pure:
+
+- `test/app/core/purity_test.clj` fails CI when an `app.core.*` namespace
+  requires anything outside `clojure.*` and `app.core.*`.
+- The core-service container runs with `--network=none`, so the cores
+  physically cannot perform network side effects. The shell reaches it
+  with nippy frames over a unix domain socket.
+
+Run the cores in the isolated container:
+
+```sh
+docker build -f Dockerfile.core -t todo-core .
+mkdir -p run
+docker run -d --name todo-core-service --network=none \
+  -v "$PWD/run:/run/core" todo-core
+
+CORE_SOCKET_PATH=run/core.sock bin/dev-start
+```
+
+Without `CORE_SOCKET_PATH` the same cores run in-process.
+
+Simulation tests in `test/app/core_shell/sim_test.clj` run the real shell
+loop against an in-memory SQLite world built from the production
+projections, including injected tool faults. Run all tests with:
+
+```sh
+clojure -M:test
+```
+
 ## Licence
 
 MIT

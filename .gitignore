@@ -10,4 +10,5 @@ tmp/
 node_modules/
 /public/js/
 data/
+run/
 .env
