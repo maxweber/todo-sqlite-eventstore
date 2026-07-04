@@ -3,6 +3,8 @@
  {org.clojure/clojure {:mvn/version "1.12.0"}
   ;; Only side-effect-free libraries are allowed here. clout is pure
   ;; route matching (it pulls only instaparse). transit-clj is used on
-  ;; strings and ByteArray streams only.
+  ;; strings and ByteArray streams only. hiccup renders data to HTML
+  ;; strings.
   clout/clout {:mvn/version "2.2.1"}
-  com.cognitect/transit-clj {:mvn/version "1.0.333"}}}
+  com.cognitect/transit-clj {:mvn/version "1.0.333"}
+  hiccup/hiccup {:mvn/version "2.0.0"}}}

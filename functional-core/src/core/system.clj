@@ -18,6 +18,8 @@
           :ring/handler #'pages/redirect-to-todos}
          {:ring/route [:get "/health"]
           :ring/handler #'pages/health}
+         {:ring/route [:get "/ui/*"]
+          :ring/handler #'pages/ui-page}
          {:ring/route [:post "/query"]
           :ring/handler #'query-endpoint/handler}
          {:ring/route [:post "/command"]

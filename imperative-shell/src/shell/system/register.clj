@@ -1,6 +1,5 @@
 (ns shell.system.register
-  (:require [shell.ui-page]
-            [shell.resource]
+  (:require [shell.resource]
             [shell.core-router]
             [core.projections.todo]
             [parts.ring.route]))
@@ -10,6 +9,5 @@
   (concat
    shell.resource/register
    shell.core-router/register
-   shell.ui-page/register
    core.projections.todo/register
    parts.ring.route/register))

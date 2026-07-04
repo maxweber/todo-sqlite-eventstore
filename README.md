@@ -154,7 +154,8 @@ The backend is split into two tools.deps projects:
 
 - `functional-core/` holds the pure decision cores (`core.*`) and the
   transcript-based parts (`parts2.*`). Its `deps.edn` allows only
-  side-effect-free libraries (currently clout for route matching).
+  side-effect-free libraries (currently clout for route matching,
+  transit-clj for payload encoding, and hiccup for HTML rendering).
 - `imperative-shell/` holds everything that performs side effects
   (`shell.*`): the transcript runner, tool implementations, HTTP
   endpoints, EventStore and SQLite access. It depends on

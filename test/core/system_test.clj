@@ -19,6 +19,18 @@
     (is (= {:status 200 :body "ok"}
            (transcript/latest-value entries :ring/response)))))
 
+(deftest routes-the-ui-page
+  (let [response (transcript/latest-value
+                   (system/next-entries
+                     [[:ring/request {:request-method :get
+                                      :uri "/ui/todos"}]])
+                   :ring/response)]
+    (is (= 200 (:status response)))
+    (is (= "text/html; charset=UTF-8"
+           (get-in response [:headers "Content-Type"])))
+    (is (.contains (:body response) "/js/ui.js")
+        "the page loads the compiled frontend")))
+
 (deftest unmatched-route-yields-no-entries
   (is (= [] (system/next-entries
               [[:ring/request {:request-method :get
