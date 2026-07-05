@@ -8,17 +8,14 @@
    replay possible.
 
    The imperative shell executes `:tool/call` entries and appends matching
-   `:tool/result` entries. Tool failures arrive as anomaly values inside
-   the `:tool/result`, never as exceptions, so the core decides how a
-   command fails."
+   `:tool/result` entries. A tool exception ABORTS the transcript in the
+   runner; none of the tools used here documents failures as data, so
+   these cores contain no anomaly branches (see the decision record on
+   `shell.runner/run-transcript!`)."
   (:require [core.transcript :as transcript]
             [clojure.string :as str]))
 
 (def max-todos 100)
-
-(defn anomaly?
-  [value]
-  (boolean (:cognitect.anomalies/category value)))
 
 (defn fail
   [error]
@@ -35,19 +32,52 @@
   [transcript]
   (:command/data (transcript/latest-value transcript :command/request)))
 
-(defn find-todo-call
-  [id]
-  [:tool/call {:tool/id :todo/find
-               :tool/name :sql/query
-               :sql ["SELECT id, text, completed FROM todos WHERE id = ?"
-                     (str id)]}])
-
 (defn found-todo
   [transcript]
-  (let [value (:value (transcript/tool-result transcript :todo/find))]
-    (if (anomaly? value)
-      value
-      (first value))))
+  (first (:value (transcript/tool-result transcript :todo/find))))
+
+(defn continue
+  "Dispatches to the decision function named by the latest `:core/state`
+   entry, or to `start` for a fresh transcript.
+
+   DECISION (2026-07-05): a `:core/state` entry holds the fully
+   qualified SYMBOL of the next decision function (emitted with
+   syntax-quote, e.g. `[:core/state `add-todo-after-count]`) and is
+   dispatched via `resolve`. No state keyword vocabulary, no case
+   mapping, and deliberately no registry/allowlist around `resolve`:
+
+   - Transcripts are trusted input. They are produced by this
+     deterministic functional core and never cross a trust boundary,
+     so a transcript cannot name a function the core did not emit.
+
+   - Transcripts are NOT durable and always finish under the same app
+     version that started them. Renaming or moving these functions is
+     therefore a safe refactoring - there are no in-flight-transcript
+     compatibility rules to honor. Should durable transcripts ever be
+     introduced, this decision must be revisited (function names would
+     become a never-rename vocabulary)."
+  [transcript start]
+  (if-let [state (transcript/latest-value transcript :core/state)]
+    ((resolve state) transcript)
+    (start transcript)))
+
+(defn add-todo-after-id
+  [transcript]
+  (let [id (:value (transcript/tool-result transcript :todo/new-id))
+        text (str/trim (:text (command-data transcript)))]
+    (succeed [{:event/kind :todo/created
+               :event/data {:id id
+                            :text text}}]
+             id)))
+
+(defn add-todo-after-count
+  [transcript]
+  (let [value (:value (transcript/tool-result transcript :todo/count))]
+    (if (>= (:n (first value)) max-todos)
+      (fail (str "Maximum of " max-todos " todos reached"))
+      [[:core/state `add-todo-after-id]
+       [:tool/call {:tool/id :todo/new-id
+                    :tool/name :random/uuid}]])))
 
 (defn add-todo-start
   [transcript]
@@ -60,57 +90,28 @@
       (fail "Text cannot exceed 500 characters")
 
       :else
-      [[:core/state :todo-add/count-requested]
+      [[:core/state `add-todo-after-count]
        [:tool/call {:tool/id :todo/count
                     :tool/name :sql/query
                     :sql ["SELECT COUNT(*) AS n FROM todos"]}]])))
 
-(defn add-todo-after-count
-  [transcript]
-  (let [value (:value (transcript/tool-result transcript :todo/count))]
-    (cond
-      (anomaly? value)
-      (fail "Could not read the todo count")
-
-      (>= (:n (first value)) max-todos)
-      (fail (str "Maximum of " max-todos " todos reached"))
-
-      :else
-      [[:core/state :todo-add/id-requested]
-       [:tool/call {:tool/id :todo/new-id
-                    :tool/name :random/uuid}]])))
-
-(defn add-todo-after-id
-  [transcript]
-  (let [id (:value (transcript/tool-result transcript :todo/new-id))]
-    (if (anomaly? id)
-      (fail "Could not generate the todo id")
-      (let [text (str/trim (:text (command-data transcript)))]
-        (succeed [{:event/kind :todo/created
-                   :event/data {:id id
-                                :text text}}]
-                 id)))))
-
 (defn add-todo-next-entries
   [transcript]
-  (case (transcript/latest-value transcript :core/state)
-    nil
-    (add-todo-start transcript)
+  (continue transcript add-todo-start))
 
-    :todo-add/count-requested
-    (add-todo-after-count transcript)
-
-    :todo-add/id-requested
-    (add-todo-after-id transcript)))
+(defn find-todo-entries
+  [transcript after-find]
+  [[:core/state after-find]
+   [:tool/call {:tool/id :todo/find
+                :tool/name :sql/query
+                :sql ["SELECT id, text, completed FROM todos WHERE id = ?"
+                      (str (:id (command-data transcript)))]}]])
 
 (defn toggle-todo-after-find
   [transcript]
   (let [todo (found-todo transcript)
         id (:id (command-data transcript))]
     (cond
-      (anomaly? todo)
-      (fail "Could not read the todo")
-
       (nil? todo)
       (fail "Todo not found")
 
@@ -126,39 +127,23 @@
 
 (defn toggle-todo-next-entries
   [transcript]
-  (case (transcript/latest-value transcript :core/state)
-    nil
-    [[:core/state :todo-toggle/find-requested]
-     (find-todo-call (:id (command-data transcript)))]
-
-    :todo-toggle/find-requested
-    (toggle-todo-after-find transcript)))
+  (continue transcript
+            #(find-todo-entries % `toggle-todo-after-find)))
 
 (defn delete-todo-after-find
   [transcript]
   (let [todo (found-todo transcript)
         id (:id (command-data transcript))]
-    (cond
-      (anomaly? todo)
-      (fail "Could not read the todo")
-
-      (nil? todo)
+    (if (nil? todo)
       (fail "Todo not found")
-
-      :else
       (succeed [{:event/kind :todo/deleted
                  :event/data {:id id}}]
                id))))
 
 (defn delete-todo-next-entries
   [transcript]
-  (case (transcript/latest-value transcript :core/state)
-    nil
-    [[:core/state :todo-delete/find-requested]
-     (find-todo-call (:id (command-data transcript)))]
-
-    :todo-delete/find-requested
-    (delete-todo-after-find transcript)))
+  (continue transcript
+            #(find-todo-entries % `delete-todo-after-find)))
 
 (defn next-entries
   "Return the next transcript entries to append for any todo command.
@@ -186,11 +171,7 @@
 (defn query-todos-next-entries
   [transcript]
   (if-let [result (transcript/tool-result transcript :todos/all)]
-    (let [value (:value result)]
-      (if (anomaly? value)
-        (throw (ex-info "Could not read todos"
-                        {:tool/result result}))
-        [[:query/result {:todos (mapv todo-row-data value)}]]))
+    [[:query/result {:todos (mapv todo-row-data (:value result))}]]
     [[:tool/call {:tool/id :todos/all
                   :tool/name :sql/query
                   :sql ["SELECT id, text, completed FROM todos"]}]]))

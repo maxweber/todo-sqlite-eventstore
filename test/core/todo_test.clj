@@ -64,18 +64,6 @@
     (is (false? (:success? result)))
     (is (= "Maximum of 100 todos reached" (:error result)))))
 
-(deftest add-todo-handles-tool-anomaly
-  (let [result (command-result
-                 (run-with-tool-results
-                   {:command/kind :command/add-todo
-                    :command/data {:text "Buy milk"}}
-                   {:todo/count {:cognitect.anomalies/category
-                                 :cognitect.anomalies/fault
-                                 :cognitect.anomalies/message
-                                 "database is locked"}}))]
-    (is (false? (:success? result)))
-    (is (= "Could not read the todo count" (:error result)))))
-
 (deftest toggle-todo-completes-an-open-todo
   (let [result (command-result
                  (run-with-tool-results

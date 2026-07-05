@@ -1,5 +1,12 @@
 (ns shell.tools
-  "App-specific tool implementations for core/shell transcripts."
+  "App-specific tool implementations for core/shell transcripts.
+
+   Error convention (see the decision record on
+   `shell.runner/run-transcript!`): a tool exception ABORTS the
+   transcript. None of these tools documents failures as data - SQLite
+   or the EventStore failing means the world is broken. A tool whose
+   failures are business-meaningful would catch them and return
+   cognitect anomaly maps via `shell.runner/throwable->anomaly`."
   (:require [next.jdbc :as jdbc]
             [next.jdbc.result-set :as rs]
             [shell.event-processor :as event-processor]

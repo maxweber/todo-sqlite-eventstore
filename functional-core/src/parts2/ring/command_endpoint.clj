@@ -39,34 +39,25 @@
 (defn append-entries
   "Request one recorded uuid per decided event, emit the append tool
    call for the stamped events, or wrap the append outcome into the
-   response."
+   response. A failing uuid or append tool aborts the transcript in the
+   runner, so there are no anomaly branches here."
   [transcript result]
-  (if-let [append (transcript/tool-result transcript :command/append)]
-    (if (:cognitect.anomalies/category (:value append))
-      [(response-entry {:success? false
-                        :error :append-failed})]
-      [(response-entry {:success? true
-                        :aggregate-id (:aggregate-id result)})])
+  (if (transcript/tool-result transcript :command/append)
+    [(response-entry {:success? true
+                      :aggregate-id (:aggregate-id result)})]
     (let [indexes (range (count (:events result)))
           event-ids (mapv (fn [index]
                             (:value (transcript/tool-result
                                       transcript
                                       (event-id-tool-id index))))
                           indexes)]
-      (cond
-        (some :cognitect.anomalies/category event-ids)
-        [(response-entry {:success? false
-                          :error :append-failed})]
-
-        (some nil? event-ids)
+      (if (some nil? event-ids)
         (let [missing (some (fn [index]
                               (when (nil? (get event-ids index))
                                 index))
                             indexes)]
           [[:tool/call {:tool/id (event-id-tool-id missing)
                         :tool/name :random/uuid}]])
-
-        :else
         [[:tool/call {:tool/id :command/append
                       :tool/name :event-store/append
                       :events (events/stamped-events

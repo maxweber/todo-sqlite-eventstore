@@ -183,15 +183,30 @@ request from parse to response.
 A core consumes an append-only transcript and returns only the next
 entries to append. Side effects are requested as `:tool/call` entries
 (e.g. `:sql/query`); the shell executes them and appends `:tool/result`
-entries. Tool failures come back as anomaly values, never exceptions, so
-the core decides how a command fails. All non-determinism is a recorded
-effect: time enters as `:clock/now`, and fresh identities - todo ids,
-event ids - are requested through `:random/uuid` tool calls whose
-results are recorded in the transcript before use (`core.events` stamps
-them onto the decided event specs). Replaying a transcript reuses the
-recorded values, so the stored events are identical on every replay and
-a re-executed append stays detectable by `:event/id` - the foundation
+entries. All non-determinism is a recorded effect: time enters as
+`:clock/now`, and fresh identities - todo ids, event ids - are
+requested through `:random/uuid` tool calls whose results are recorded
+in the transcript before use (`core.events` stamps them onto the
+decided event specs). Replaying a transcript reuses the recorded
+values, so the stored events are identical on every replay and a
+re-executed append stays detectable by `:event/id` - the foundation
 for durable, resumable transcripts.
+
+Error convention (decision record on `shell.runner/run-transcript!`):
+a throwing tool call ABORTS the transcript - the runner rethrows as
+ex-info with the transcript in the ex-data, so the full decision
+history travels with the exception. Failures that are
+business-meaningful are part of a tool's response schema: the TOOL
+catches them and returns cognitect anomaly maps as data. Cores only
+contain anomaly branches for tools whose contract documents them; in
+this app no tool does.
+
+State machines record their position as the fully qualified SYMBOL of
+the next decision function (`[:core/state `add-todo-after-count]`),
+dispatched via `resolve` (decision record on `core.todo/continue`):
+transcripts are trusted, not durable, and always finish under the app
+version that started them, so no state-keyword vocabulary and no
+registry are needed.
 
 The transcript is analogous to an LLM conversation: the core is the
 stateless model that reads the transcript and emits tool calls, the shell

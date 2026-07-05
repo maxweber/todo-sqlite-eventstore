@@ -72,11 +72,3 @@
     (is (= :unparsable-transit-json
            (:error (transit/transit-read-string (:body response)))))))
 
-(deftest query-tool-fault-yields-query-fn-failed
-  (let [params (response-params
-                 (run-with-tool-results
-                   {:query/kind :query/todos}
-                   {:todos/all {:cognitect.anomalies/category
-                                :cognitect.anomalies/fault}}))]
-    (is (false? (:success? params)))
-    (is (= :query-fn-failed (:error params)))))

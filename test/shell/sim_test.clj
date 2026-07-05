@@ -84,22 +84,27 @@
     (is (true? (:success? result)))
     (is (= :todo/completed (:event/kind (first (:events result)))))))
 
-(deftest injected-tool-fault-fails-the-command-gracefully
-  (testing "a crashing tool becomes an anomaly value, not an exception"
-    (let [transcript (runner/run-transcript!
-                       (initial-transcript
-                         {:command/kind :command/add-todo
-                          :command/data {:text "Buy milk"}})
-                       todo-core/next-entries
-                       (fn [_call]
-                         (throw (ex-info "simulated database outage" {}))))
-          result (transcript/latest-value transcript :command/result)]
-      (is (false? (:success? result)))
-      (is (= "Could not read the todo count" (:error result)))
-      (is (= :cognitect.anomalies/fault
-             (get-in (transcript/tool-result transcript :todo/count)
-                     [:value :cognitect.anomalies/category]))
-          "the fault is recorded in the transcript for diagnosis"))))
+(deftest injected-tool-fault-aborts-the-transcript
+  (testing "a throwing tool aborts; the transcript travels in the ex-data"
+    (let [thrown (try
+                   (runner/run-transcript!
+                     (initial-transcript
+                       {:command/kind :command/add-todo
+                        :command/data {:text "Buy milk"}})
+                     todo-core/next-entries
+                     (fn [_call]
+                       (throw (ex-info "simulated database outage" {}))))
+                   nil
+                   (catch Exception e e))]
+      (is (some? thrown))
+      (is (= "Tool call failed" (ex-message thrown)))
+      (is (= :todo/count (get-in (ex-data thrown) [:tool/call :tool/id])))
+      (is (= [:stream/id :command/request :clock/now
+              :core/state :tool/call]
+             (mapv first (:transcript (ex-data thrown))))
+          "the decision history up to the failing call is attached")
+      (is (= "simulated database outage"
+             (ex-message (ex-cause thrown)))))))
 
 (deftest transcript-records-the-full-decision-history
   (let [w (in-memory-world [])

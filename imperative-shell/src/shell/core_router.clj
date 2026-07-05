@@ -50,13 +50,25 @@
 
 (defn dispatcher
   [w]
-  (let [w* (part/add-ds w)
-        transcript (runner/run-transcript!
-                     (initial-transcript (:ring/request w*))
-                     (next-entries-fn)
-                     #(tools/perform-tool-call! w* %))]
-    (when-let [response (transcript/latest-value transcript :ring/response)]
-      (assoc w* :ring/response response))))
+  (let [w* (part/add-ds w)]
+    (try
+      (let [transcript (runner/run-transcript!
+                         (initial-transcript (:ring/request w*))
+                         (next-entries-fn)
+                         #(tools/perform-tool-call! w* %))]
+        (when-let [response (transcript/latest-value transcript
+                                                     :ring/response)]
+          (assoc w* :ring/response response)))
+      (catch Exception e
+        ;; An aborted transcript (a tool call threw, see the decision
+        ;; record on `shell.runner/run-transcript!`) carries the
+        ;; transcript in its ex-data.
+        ((:log/log w* println) {:log/error :core-transcript-aborted
+                                :exception e})
+        (assoc w* :ring/response
+               {:status 500
+                :headers {"Content-Type" "text/plain"}
+                :body "internal server error"})))))
 
 (def register
   [{:ring/dispatcher #'dispatcher}])

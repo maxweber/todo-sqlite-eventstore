@@ -84,15 +84,3 @@
     (is (= :unkown-command-type
            (:error (response-params transcript))))))
 
-(deftest failed-append-yields-append-failed
-  (let [{:keys [transcript]}
-        (run-with-tools {:command/kind :command/add-todo
-                         :command/data {:text "Buy milk"}}
-                        {:todo/count [{:n 0}]
-                         :todo/new-id new-todo-id
-                         :command/event-0-id event-id
-                         :command/append {:cognitect.anomalies/category
-                                          :cognitect.anomalies/fault}})]
-    (is (= {:success? false
-            :error :append-failed}
-           (response-params transcript)))))
