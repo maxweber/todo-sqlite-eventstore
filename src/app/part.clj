@@ -1,7 +1,5 @@
 (ns app.part
-  (:require [app.db :as db]
-            [app.event-processor :as event-processor]
-            [ring.util.response :as response]
+  (:require [ring.util.response :as response]
             [hiccup2.core :as hiccup]))
 
 (defn hiccup-response
@@ -21,19 +19,3 @@
            :ring/response
            (hiccup-response response))
     w))
-
-(defn add-ds
-  "Adds :db/ds to the world map."
-  [w]
-  (assoc w :db/ds (db/get-ds)))
-
-;; Event sourcing
-
-(defn execute-command!
-  "Executes a command function and processes resulting events.
-   Uses the datasource for both event storage and read-model updates.
-   Returns a function that takes w and returns updated w."
-  [command-fn]
-  (fn [w]
-    (let [command-result (command-fn w)]
-      (event-processor/process-events! w command-result))))

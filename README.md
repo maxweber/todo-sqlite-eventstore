@@ -66,6 +66,32 @@ data/db-v1.db
 When projection logic or schema changes, bump `app.db/projection-version` and
 build a new DB file from the event stream instead of mutating the old one.
 
+### Request workflows
+
+Query and command handlers use [`replay-workflow`](../replay-workflow). The Ring
+endpoint parses the request into immutable Clojure data, then a small adapter
+runs a deterministic workflow with the application's effect registry.
+
+```clojure
+(defn query-todos [_query]
+  {:todos (mapv row->todo
+                (replay/effect! [:projection/query
+                                 {:select [:id :text :completed]
+                                  :from [:todos]}]))})
+```
+
+Todo workflows contain validation, branching, and response construction. All
+I/O and nondeterministic values are effects: projection queries, todo ID
+generation, and EventStore appends. A `:projection/query` catches the SQLite
+read model up before executing its HoneySQL query. An `:event-store/append`
+adds missing event IDs and timestamps, stores the events, and then catches the
+projection up. `app.workflow` is the imperative shell that executes these
+effects.
+
+The replay history is request-scoped and currently kept in memory. It prevents
+an effect from executing twice while a handler advances through its workflow;
+it is not persisted to resume HTTP requests after a process crash.
+
 ### Data-driven registration
 
 Queries, commands, projection schema, and projection handlers are registered as
@@ -75,9 +101,9 @@ data maps:
 ;; in app.todo
 (def register
   [{:query/kind :query/todos
-    :query/fn #'query-todos}
+    :query/fn #'query-todos-handler}
    {:command/kind :command/add-todo
-    :command/fn ...}
+    :command/fn #'add-todo-handler}
    {:projection/create #'proj/create-todos}
    {:projection/event-kind :todo/created
     :projection/fn #'proj/todo-created}
@@ -87,12 +113,12 @@ data maps:
 ### Processing flow
 
 1. Browser sends a command via `/command`
-2. The app catches SQLite up from the EventStore
-3. Command handler reads the SQLite read model and returns `{:ok [events]}` or
-   `{:error msg}`
-4. Events are appended to the S3 event store
-5. The app catches SQLite up again so this process observes its own write
-6. Queries catch SQLite up before reading from the projected todos table
+2. The Ring endpoint parses the Transit body into immutable command data
+3. The workflow validates the command and requests a projection query if needed
+4. The query executor catches SQLite up before reading the projected model
+5. The append executor adds event metadata and stores the event
+6. The append executor catches SQLite up so this process observes its own write
+7. The workflow returns command result data for the Ring response
 
 ### Rebuild
 
@@ -132,10 +158,23 @@ Use a different prefix for each environment or tenant.
 
 ## Development
 
-    bin/dev-start
+The dependency configuration expects `replay-workflow` to be checked out next
+to this repository:
 
-Starts the JVM backend (nREPL on port 4000) and shadow-cljs (browser on port
-3001).
+```text
+workspace/
+├── replay-workflow/
+└── todo-sqlite-eventstore/
+```
+
+Run the workflow tests:
+
+    clojure -M:test
+
+Start the JVM backend (nREPL on port 4000) and shadow-cljs (browser on port
+3001):
+
+    bin/dev-start
 
 ## Licence
 

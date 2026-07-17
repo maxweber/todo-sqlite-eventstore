@@ -1,62 +1,58 @@
 (ns app.commands.todo
-  "Todo commands - pure functions that validate and return events."
+  "Deterministic todo command workflows."
   (:require [app.events.todo :as events]
             [clojure.string :as str]
-            [next.jdbc :as jdbc]
-            [next.jdbc.result-set :as rs]))
+            [replay.core :as replay]))
 
 (defn- find-todo
-  "Find a todo by id."
-  [ds id]
-  (jdbc/execute-one! ds
-    ["SELECT * FROM todos WHERE id = ?" (str id)]
-    {:builder-fn rs/as-unqualified-maps}))
+  [id]
+  (first
+   (replay/effect! [:projection/query
+                    {:select [:id :text :completed]
+                     :from [:todos]
+                     :where [:= :id (str id)]}])))
+
+(defn- failure
+  [message]
+  {:success? false
+   :error message})
+
+(defn- persist!
+  [aggregate-id event]
+  (replay/effect! [:event-store/append {:events [event]}])
+  {:success? true
+   :aggregate-id aggregate-id})
 
 (defn add-todo
-  "Command to create a new todo.
-   Pure function: reads from w, returns {:ok events} or {:error msg}."
-  [w]
-  (let [text (get-in w [:command :command/data :text])]
+  [command]
+  (let [text (get-in command [:command/data :text])]
     (cond
-      (or (nil? text) (str/blank? text))
-      {:error "Text cannot be empty"}
+      (or (not (string? text)) (str/blank? text))
+      (failure "Text cannot be empty")
 
       (> (count text) 500)
-      {:error "Text cannot exceed 500 characters"}
+      (failure "Text cannot exceed 500 characters")
 
       :else
-      (let [id (random-uuid)]
-        {:ok [(events/todo-created id (str/trim text))]
-         :aggregate-id id}))))
+      (let [id (replay/effect! [:id/new])
+            event (events/todo-created id (str/trim text))]
+        (persist! id event)))))
 
 (defn toggle-todo
-  "Command to toggle a todo's completion status."
-  [w]
-  (let [id (get-in w [:command :command/data :id])
-        ds (:db/ds w)
-        todo (find-todo ds id)]
-    (cond
-      (nil? todo)
-      {:error "Todo not found"}
-
-      (= 1 (:completed todo))
-      {:ok [(events/todo-uncompleted id)]
-       :aggregate-id id}
-
-      :else
-      {:ok [(events/todo-completed id)]
-       :aggregate-id id})))
+  [command]
+  (let [id (get-in command [:command/data :id])
+        todo (find-todo id)]
+    (if-not todo
+      (failure "Todo not found")
+      (persist! id
+                (if (= 1 (:completed todo))
+                  (events/todo-uncompleted id)
+                  (events/todo-completed id))))))
 
 (defn delete-todo
-  "Command to delete a todo."
-  [w]
-  (let [id (get-in w [:command :command/data :id])
-        ds (:db/ds w)
-        todo (find-todo ds id)]
-    (cond
-      (nil? todo)
-      {:error "Todo not found"}
-
-      :else
-      {:ok [(events/todo-deleted id)]
-       :aggregate-id id})))
+  [command]
+  (let [id (get-in command [:command/data :id])
+        todo (find-todo id)]
+    (if-not todo
+      (failure "Todo not found")
+      (persist! id (events/todo-deleted id)))))

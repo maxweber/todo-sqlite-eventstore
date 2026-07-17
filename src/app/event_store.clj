@@ -59,14 +59,24 @@
     (inc latest)
     0))
 
+(defn- add-event-metadata
+  [event]
+  (cond-> event
+    (nil? (:event/id event))
+    (assoc :event/id (random-uuid))
+
+    (nil? (:event/timestamp event))
+    (assoc :event/timestamp (java.util.Date.))))
+
 (defn append-events!
   "Append events as a single commit and return the stored commit.
 
-   If another writer wins the chosen commit number, retry with the new head."
+   Adds missing event IDs and timestamps. If another writer wins the chosen
+   commit number, retry with the new head."
   [events]
   (let [commit {:commit/id (random-uuid)
                 :commit/created-at (java.util.Date.)
-                :commit/events (vec events)}]
+                :commit/events (mapv add-event-metadata events)}]
     (loop []
       (let [commit-number (next-commit-number)]
         (if (es/try-append! @store commit-number commit)

@@ -1,46 +1,55 @@
 (ns app.todo
-  (:require [next.jdbc :as jdbc]
-            [next.jdbc.result-set :as rs]
-            [honey.sql :as sql]
-            [app.part :as part]
-            [app.event-processor :as event-processor]
-            [app.commands.todo :as cmd]
-            [app.projections.todo :as proj]))
+  (:require [app.commands.todo :as cmd]
+            [app.projections.todo :as proj]
+            [app.workflow :as workflow]
+            [replay.core :as replay]))
+
+(defn- row->todo
+  [row]
+  {:id (parse-uuid (:id row))
+   :text (:text row)
+   :completed (= 1 (:completed row))})
 
 (defn query-todos
-  [w]
-  (let [rows (jdbc/execute! (:db/ds w)
-               (sql/format {:select [:id :text :completed]
-                            :from [:todos]})
-               {:builder-fn rs/as-unqualified-maps})]
-    (assoc w
-           :query/result
-           {:todos (mapv (fn [row]
-                           {:id (parse-uuid (:id row))
-                            :text (:text row)
-                            :completed (= 1 (:completed row))})
-                         rows)})))
+  [_query]
+  {:todos (mapv row->todo
+                (replay/effect! [:projection/query
+                                 {:select [:id :text :completed]
+                                  :from [:todos]}]))})
 
-(defn prepare
-  "Prepare world-map with a caught-up SQLite read model."
+(defn query-todos-handler
   [w]
-  (let [w (part/add-ds w)]
-    (event-processor/catch-up! (:db/ds w) ((:system/get-register w)))
-    w))
+  (assoc w
+         :query/result
+         (workflow/run-workflow! w query-todos (:query w))))
+
+(defn add-todo-handler
+  [w]
+  (assoc w
+         :command/result
+         (workflow/run-workflow! w cmd/add-todo (:command w))))
+
+(defn toggle-todo-handler
+  [w]
+  (assoc w
+         :command/result
+         (workflow/run-workflow! w cmd/toggle-todo (:command w))))
+
+(defn delete-todo-handler
+  [w]
+  (assoc w
+         :command/result
+         (workflow/run-workflow! w cmd/delete-todo (:command w))))
 
 (def register
   [{:query/kind :query/todos
-    :query/fn (comp #'query-todos
-                    prepare)}
+    :query/fn #'query-todos-handler}
    {:command/kind :command/add-todo
-    :command/fn (comp (part/execute-command! #'cmd/add-todo)
-                      prepare)}
+    :command/fn #'add-todo-handler}
    {:command/kind :command/toggle-todo
-    :command/fn (comp (part/execute-command! #'cmd/toggle-todo)
-                      prepare)}
+    :command/fn #'toggle-todo-handler}
    {:command/kind :command/delete-todo
-    :command/fn (comp (part/execute-command! #'cmd/delete-todo)
-                      prepare)}
+    :command/fn #'delete-todo-handler}
    {:projection/create #'proj/create-todos}
    {:projection/event-kind :todo/created
     :projection/fn #'proj/todo-created}

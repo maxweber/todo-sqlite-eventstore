@@ -13,6 +13,7 @@
   com.github.seancorfield/next.jdbc {:mvn/version "1.3.955"}
   com.github.seancorfield/honeysql {:mvn/version "2.6.1230"}
   org.xerial/sqlite-jdbc {:mvn/version "3.47.1.0"}
+  replay-workflow/replay-workflow {:local/root "../replay-workflow"}
   simplemono/eventstore-s3-packs {:git/url "https://github.com/simplemono/eventstore.git"
                                   :sha "4deabc4f3bdbf723d68bd211dd689086675986e4"
                                   :deps/root "s3-packs"}
@@ -29,5 +30,7 @@
                              :sha "a9b40860196539a36939eed75c672696faf6d158"
                              :deps/root "httpkit"}}
  :aliases
- {:dev {:extra-deps {binaryage/devtools {:mvn/version "1.0.7"}
+ {:test {:extra-paths ["test"]
+         :main-opts ["-m" "app.test-runner"]}
+  :dev {:extra-deps {binaryage/devtools {:mvn/version "1.0.7"}
                      thheller/shadow-cljs {:mvn/version "2.28.18"}}}}}
