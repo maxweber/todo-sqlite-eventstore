@@ -75,9 +75,9 @@ runs a deterministic workflow with the application's effect registry.
 ```clojure
 (defn query-todos [_query]
   {:todos (mapv row->todo
-                (replay/effect! [:projection/query
-                                 {:select [:id :text :completed]
-                                  :from [:todos]}]))})
+                (replay/effect! :projection/query
+                                {:select [:id :text :completed]
+                                 :from [:todos]}))})
 ```
 
 Todo workflows contain validation, branching, and response construction. All

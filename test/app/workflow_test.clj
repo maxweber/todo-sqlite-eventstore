@@ -46,8 +46,8 @@
              (workflow/run-workflow!
               w
               (fn [_]
-                (core/effect! [:projection/query
-                               {:select [:id] :from [:todos]}]))
+                (core/effect! :projection/query
+                              {:select [:id] :from [:todos]}))
               nil)))
       (is (= [:catch-up :query] @calls)))))
 
@@ -69,7 +69,7 @@
              (workflow/run-workflow!
               w
               (fn [_]
-                (core/effect! [:event-store/append {:events events}]))
+                (core/effect! :event-store/append {:events events}))
               nil)))
       (is (= [:append :catch-up] @calls)))))
 

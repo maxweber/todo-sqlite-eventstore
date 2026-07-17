@@ -13,9 +13,9 @@
 (defn query-todos
   [_query]
   {:todos (mapv row->todo
-                (replay/effect! [:projection/query
-                                 {:select [:id :text :completed]
-                                  :from [:todos]}]))})
+                (replay/effect! :projection/query
+                                {:select [:id :text :completed]
+                                 :from [:todos]}))})
 
 (defn query-todos-handler
   [w]

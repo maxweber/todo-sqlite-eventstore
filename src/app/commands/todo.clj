@@ -7,10 +7,10 @@
 (defn- find-todo
   [id]
   (first
-   (replay/effect! [:projection/query
-                    {:select [:id :text :completed]
-                     :from [:todos]
-                     :where [:= :id (str id)]}])))
+   (replay/effect! :projection/query
+                   {:select [:id :text :completed]
+                    :from [:todos]
+                    :where [:= :id (str id)]})))
 
 (defn- failure
   [message]
@@ -19,7 +19,7 @@
 
 (defn- persist!
   [aggregate-id event]
-  (replay/effect! [:event-store/append {:events [event]}])
+  (replay/effect! :event-store/append {:events [event]})
   {:success? true
    :aggregate-id aggregate-id})
 
@@ -34,7 +34,7 @@
       (failure "Text cannot exceed 500 characters")
 
       :else
-      (let [id (replay/effect! [:id/new])
+      (let [id (replay/effect! :id/new)
             event (events/todo-created id (str/trim text))]
         (persist! id event)))))
 
