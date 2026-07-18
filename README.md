@@ -66,31 +66,32 @@ data/db-v1.db
 When projection logic or schema changes, bump `app.db/projection-version` and
 build a new DB file from the event stream instead of mutating the old one.
 
-### Request workflows
+### Request flows
 
-Query and command handlers use [`replay-workflow`](../replay-workflow). The Ring
-endpoint parses the request into immutable Clojure data, then a small adapter
-runs a deterministic workflow with the application's effect registry.
+Ring query and command handlers run small flows of pure world-map functions.
+Each function receives `w` and returns a flat instruction vector:
 
 ```clojure
-(defn query-todos [_query]
-  {:todos (mapv row->todo
-                (replay/effect! :projection/query
-                                {:select [:id :text :completed]
-                                 :from [:todos]}))})
+(defn toggle-todo-start [w]
+  (let [id (get-in w [:command :command/data :id])]
+    [::todo-rows
+     (list :projection/query
+           {:select [:id :text :completed]
+            :from [:todos]
+            :where [:= :id (str id)]})
+     #'toggle-todo]))
 ```
 
-Todo workflows contain validation, branching, and response construction. All
-I/O and nondeterministic values are effects: projection queries, todo ID
-generation, and EventStore appends. A `:projection/query` catches the SQLite
-read model up before executing its HoneySQL query. An `:event-store/append`
-adds missing event IDs and timestamps, stores the events, and then catches the
-projection up. `app.workflow` is the imperative shell that executes these
-effects.
+The instruction grammar follows `assoc`: a key consumes the next value, an
+effect list is executed before its result is associated, and a Var invokes the
+next pure flow step with the updated world. A standalone effect list is
+executed and its result discarded.
 
-The replay history is request-scoped and currently kept in memory. It prevents
-an effect from executing twice while a handler advances through its workflow;
-it is not persisted to resume HTTP requests after a process crash.
+`app.flow` interprets the instructions one at a time. `app.effects` is the
+imperative shell for projection queries, ID generation, and EventStore
+appends. A projection query catches SQLite up before reading. An append adds
+missing event IDs and timestamps, stores the events, and then catches the
+projection up.
 
 ### Data-driven registration
 
@@ -113,12 +114,12 @@ data maps:
 ### Processing flow
 
 1. Browser sends a command via `/command`
-2. The Ring endpoint parses the Transit body into immutable command data
-3. The workflow validates the command and requests a projection query if needed
-4. The query executor catches SQLite up before reading the projected model
-5. The append executor adds event metadata and stores the event
-6. The append executor catches SQLite up so this process observes its own write
-7. The workflow returns command result data for the Ring response
+2. The Ring endpoint adds the parsed Transit command to the world map
+3. A pure flow step returns data describing the next effect and continuation
+4. The engine executes a projection query or ID-generation effect if requested
+5. The next pure step validates the result and describes an EventStore append
+6. The append executor stores the event and catches SQLite up
+7. The final instruction associates the command result in the world map
 
 ### Rebuild
 
@@ -158,16 +159,7 @@ Use a different prefix for each environment or tenant.
 
 ## Development
 
-The dependency configuration expects `replay-workflow` to be checked out next
-to this repository:
-
-```text
-workspace/
-├── replay-workflow/
-└── todo-sqlite-eventstore/
-```
-
-Run the workflow tests:
+Run the flow tests:
 
     clojure -M:test
 

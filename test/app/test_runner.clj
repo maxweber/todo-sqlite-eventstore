@@ -1,9 +1,9 @@
 (ns app.test-runner
-  (:require [app.workflow-test]
+  (:require [app.flow-test]
             [clojure.test :as test]))
 
 (defn -main
   [& _]
-  (let [{:keys [fail error]} (test/run-tests 'app.workflow-test)]
+  (let [{:keys [fail error]} (test/run-tests 'app.flow-test)]
     (when (pos? (+ fail error))
       (System/exit 1))))

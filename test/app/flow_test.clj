@@ -1,14 +1,13 @@
-(ns app.workflow-test
+(ns app.flow-test
   (:require [app.commands.todo :as commands]
             [app.db :as db]
+            [app.effects :as effects]
             [app.event-processor :as event-processor]
             [app.event-store :as event-store]
+            [app.flow :as flow]
             [app.todo :as todo]
-            [app.workflow :as workflow]
             [clojure.test :refer [deftest is testing]]
             [next.jdbc :as jdbc]
-            [replay.core :as core]
-            [replay.shell :as shell]
             [simplemono.eventstore.protocols :as es]))
 
 (def todo-id #uuid "4fbf67c7-1024-4c52-8825-fbd463924a0f")
@@ -26,9 +25,32 @@
                          (swap! appended into events)
                          {:commit/number 1})})
 
-(defn- effect-kinds
-  [history]
-  (mapv (comp first :effect) history))
+(defn engine-finish
+  [w]
+  [:result (inc (:doubled w))])
+
+(defn engine-start
+  [_w]
+  [:doubled (list :test/double 3)
+   #'engine-finish])
+
+(deftest flow-binds-effect-results-and-invokes-continuations
+  (is (= {:doubled 6 :result 7}
+         (flow/run! {:test/double (fn [[_ n]] (* 2 n))}
+                    {}
+                    #'engine-start))))
+
+(defn malformed-start
+  [_w]
+  [:result])
+
+(deftest flow-rejects-malformed-instructions
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"missing a value"
+                        (flow/run! {} {} #'malformed-start))))
+
+(defn projection-effect
+  [_w]
+  [:rows (list :projection/query {:select [:id] :from [:todos]})])
 
 (deftest projection-query-catches-up-before-reading-sqlite
   (let [calls (atom [])
@@ -43,22 +65,22 @@
                     (swap! calls conj :query)
                     [{:id "1"}])]
       (is (= [{:id "1"}]
-             (workflow/run-workflow!
-              w
-              (fn [_]
-                (core/effect! :projection/query
-                              {:select [:id] :from [:todos]}))
-              nil)))
+             (:rows (effects/run! w #'projection-effect))))
       (is (= [:catch-up :query] @calls)))))
+
+(def append-events [{:event/kind :todo/created}])
+
+(defn append-effect
+  [_w]
+  [:commit (list :event-store/append {:events append-events})])
 
 (deftest event-store-append-catches-up-after-writing
   (let [calls (atom [])
-        events [{:event/kind :todo/created}]
         w {:system/get-register (constantly [:register])}]
     (with-redefs [db/get-ds (constantly ::ds)
                   event-store/append-events!
                   (fn [appended]
-                    (is (= events appended))
+                    (is (= append-events appended))
                     (swap! calls conj :append)
                     {:commit/number 1})
                   event-processor/catch-up!
@@ -66,11 +88,7 @@
                     (is (= [::ds [:register]] [ds register]))
                     (swap! calls conj :catch-up))]
       (is (= {:commit/number 1}
-             (workflow/run-workflow!
-              w
-              (fn [_]
-                (core/effect! :event-store/append {:events events}))
-              nil)))
+             (:commit (effects/run! w #'append-effect))))
       (is (= [:append :catch-up] @calls)))))
 
 (deftest event-store-adds-only-missing-event-metadata
@@ -95,72 +113,59 @@
         (is (instance? java.util.UUID (:event/id stored-generated)))
         (is (instance? java.util.Date (:event/timestamp stored-generated)))))))
 
-(deftest query-todos-is-a-replayable-workflow
+(deftest query-todos-flow
   (let [rows [{:id (str todo-id) :text "Write tests" :completed 0}]
-        todos [{:id todo-id :text "Write tests" :completed false}]
-        {:keys [response history]}
-        (shell/run! (fake-registry {:todos rows}) todo/query-todos
-                    {:query/kind :query/todos})]
-    (is (= {:todos todos} response))
-    (is (= [:projection/query]
-           (effect-kinds history)))
-    (is (= {:done response}
-           (core/step todo/query-todos {:query/kind :query/todos} history)))))
+        w (flow/run! (fake-registry {:todos rows})
+                     {:query {:query/kind :query/todos}}
+                     #'todo/query-todos-start)]
+    (is (= {:todos [{:id todo-id
+                     :text "Write tests"
+                     :completed false}]}
+           (:query/result w)))))
 
-(deftest add-todo-records-values-needed-for-deterministic-replay
+(deftest add-todo-flow
   (let [appended (atom [])
-        command {:command/kind :command/add-todo
-                 :command/data {:text "  Write tests  "}}
-        {:keys [response history]}
-        (shell/run! (fake-registry {:appended appended}) commands/add-todo command)]
-    (is (= {:success? true :aggregate-id todo-id} response))
+        w (flow/run! (fake-registry {:appended appended})
+                     {:command {:command/kind :command/add-todo
+                                :command/data {:text "  Write tests  "}}}
+                     #'commands/add-todo-start)]
+    (is (= {:success? true :aggregate-id todo-id}
+           (:command/result w)))
     (is (= [{:event/kind :todo/created
              :event/data {:id todo-id :text "Write tests"}
              :event/version 1}]
-           @appended))
-    (is (= [:id/new
-            :event-store/append]
-           (effect-kinds history)))
-    (is (= {:done response}
-           (core/step commands/add-todo command history)))))
+           @appended))))
 
 (deftest invalid-command-does-not-write
   (let [appended (atom [])
-        {:keys [response history]}
-        (shell/run! (fake-registry {:appended appended})
-                    commands/add-todo
-                    {:command/kind :command/add-todo
-                     :command/data {:text " "}})]
-    (is (= {:success? false :error "Text cannot be empty"} response))
-    (is (empty? @appended))
-    (is (empty? history))))
+        w (flow/run! (fake-registry {:appended appended})
+                     {:command {:command/kind :command/add-todo
+                                :command/data {:text " "}}}
+                     #'commands/add-todo-start)]
+    (is (= {:success? false :error "Text cannot be empty"}
+           (:command/result w)))
+    (is (empty? @appended))))
 
-(deftest toggle-todo-decides-from-the-recorded-read-model
+(deftest toggle-todo-flow
   (let [appended (atom [])
-        command {:command/kind :command/toggle-todo
-                 :command/data {:id todo-id}}
-        {:keys [response history]}
-        (shell/run! (fake-registry {:todo {:id (str todo-id)
-                                           :text "Write tests"
-                                           :completed 0}
-                                    :appended appended})
-                    commands/toggle-todo
-                    command)]
-    (is (= {:success? true :aggregate-id todo-id} response))
-    (is (= :todo/completed (:event/kind (first @appended))))
-    (is (= [:projection/query
-            :event-store/append]
-           (effect-kinds history)))))
+        w (flow/run! (fake-registry {:todo {:id (str todo-id)
+                                            :text "Write tests"
+                                            :completed 0}
+                                     :appended appended})
+                     {:command {:command/kind :command/toggle-todo
+                                :command/data {:id todo-id}}}
+                     #'commands/toggle-todo-start)]
+    (is (= {:success? true :aggregate-id todo-id}
+           (:command/result w)))
+    (is (= :todo/completed (:event/kind (first @appended))))))
 
 (deftest missing-todo-does-not-write
-  (testing "delete reports a domain error after the recorded lookup"
+  (testing "delete reports a domain error after the query"
     (let [appended (atom [])
-          {:keys [response history]}
-          (shell/run! (fake-registry {:todo nil :appended appended})
-                      commands/delete-todo
-                      {:command/kind :command/delete-todo
-                       :command/data {:id todo-id}})]
-      (is (= {:success? false :error "Todo not found"} response))
-      (is (empty? @appended))
-      (is (= [:projection/query]
-             (effect-kinds history))))))
+          w (flow/run! (fake-registry {:todo nil :appended appended})
+                       {:command {:command/kind :command/delete-todo
+                                  :command/data {:id todo-id}}}
+                       #'commands/delete-todo-start)]
+      (is (= {:success? false :error "Todo not found"}
+             (:command/result w)))
+      (is (empty? @appended)))))

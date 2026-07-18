@@ -1,12 +1,13 @@
-(ns app.workflow
-  "Imperative shell for request-scoped application workflows."
+(ns app.effects
+  "Imperative effect executors for application flows."
+  (:refer-clojure :exclude [run!])
   (:require [app.db :as db]
             [app.event-processor :as event-processor]
             [app.event-store :as event-store]
+            [app.flow :as flow]
             [honey.sql :as sql]
             [next.jdbc :as jdbc]
-            [next.jdbc.result-set :as rs]
-            [replay.shell :as replay]))
+            [next.jdbc.result-set :as rs]))
 
 (defn- catch-up!
   [w]
@@ -32,7 +33,7 @@
        (catch-up! w)
        commit))})
 
-(defn run-workflow!
-  "Run a workflow with the application's effect executors and return its value."
-  [w workflow input]
-  (:response (replay/run! (registry w) workflow input)))
+(defn run!
+  "Run a flow with the application's effect executors."
+  [w start]
+  (flow/run! (registry w) w start))

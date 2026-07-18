@@ -1,8 +1,7 @@
 (ns app.todo
   (:require [app.commands.todo :as cmd]
-            [app.projections.todo :as proj]
-            [app.workflow :as workflow]
-            [replay.core :as replay]))
+            [app.effects :as effects]
+            [app.projections.todo :as proj]))
 
 (defn- row->todo
   [row]
@@ -11,35 +10,33 @@
    :completed (= 1 (:completed row))})
 
 (defn query-todos
-  [_query]
-  {:todos (mapv row->todo
-                (replay/effect! :projection/query
-                                {:select [:id :text :completed]
-                                 :from [:todos]}))})
+  [w]
+  [:query/result
+   {:todos (mapv row->todo (::todo-rows w))}])
+
+(defn query-todos-start
+  [_w]
+  [::todo-rows
+   (list :projection/query
+         {:select [:id :text :completed]
+          :from [:todos]})
+   #'query-todos])
 
 (defn query-todos-handler
   [w]
-  (assoc w
-         :query/result
-         (workflow/run-workflow! w query-todos (:query w))))
+  (effects/run! w #'query-todos-start))
 
 (defn add-todo-handler
   [w]
-  (assoc w
-         :command/result
-         (workflow/run-workflow! w cmd/add-todo (:command w))))
+  (effects/run! w #'cmd/add-todo-start))
 
 (defn toggle-todo-handler
   [w]
-  (assoc w
-         :command/result
-         (workflow/run-workflow! w cmd/toggle-todo (:command w))))
+  (effects/run! w #'cmd/toggle-todo-start))
 
 (defn delete-todo-handler
   [w]
-  (assoc w
-         :command/result
-         (workflow/run-workflow! w cmd/delete-todo (:command w))))
+  (effects/run! w #'cmd/delete-todo-start))
 
 (def register
   [{:query/kind :query/todos
